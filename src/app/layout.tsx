@@ -18,7 +18,7 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: "FuelFair — Daily Carpool Fuel Splitter",
-  description: "Split fixed daily car fuel costs equitably among attending members. Mobile-first carpool logbook.",
+  description: "Split daily car fuel costs equitably among attending members. Mobile-first carpool logbook.",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
@@ -38,8 +38,8 @@ export const viewport: Viewport = {
   userScalable: false,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: dark)", color: "#16171A" },
-    { media: "(prefers-color-scheme: light)", color: "#F5F1EA" },
+    { media: "(prefers-color-scheme: dark)", color: "#0A0A0C" },
+    { media: "(prefers-color-scheme: light)", color: "#0A0A0C" },
   ],
 };
 
@@ -49,12 +49,15 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${spaceGrotesk.variable} ${inter.variable} h-full antialiased`}>
+    <html lang="en" className={`${spaceGrotesk.variable} ${inter.variable} h-full antialiased dark`}>
       <head>
         <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
       </head>
-      <body className="min-h-full flex flex-col bg-[var(--bg-app)] text-[var(--text-main)] selection:bg-[var(--accent-amber)] selection:text-white">
-        {children}
+      <body className="min-h-full flex flex-col bg-[var(--bg-app)] text-[var(--text-main)] selection:bg-[var(--accent-amber)] selection:text-black relative">
+        <div className="dot-field-bg" />
+        <div className="relative z-10 min-h-full flex flex-col flex-1">
+          {children}
+        </div>
       </body>
     </html>
   );

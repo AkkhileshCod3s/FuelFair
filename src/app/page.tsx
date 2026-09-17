@@ -10,6 +10,8 @@ import {
   saveAttendance,
   subscribeToRealtimeUpdates,
   fetchDailyTotals,
+  getSavedFuelParams,
+  saveDefaultFuelParams,
 } from "../lib/store";
 import { Member } from "../lib/types";
 import {
@@ -23,7 +25,10 @@ import {
   getMondayOfWeek,
   formatDayName,
 } from "../lib/dateUtils";
-import { DAILY_FUEL_COST, calculateDaySplit } from "../lib/calculations";
+import {
+  calculateFuelExpense,
+  calculateDaySplit,
+} from "../lib/calculations";
 import {
   Calendar,
   Lock,
@@ -36,6 +41,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Fuel,
+  Gauge,
+  Route,
 } from "lucide-react";
 
 export default function HomePage() {
@@ -43,13 +51,18 @@ export default function HomePage() {
   const [selectedDate, setSelectedDate] = useState<string>(getEffectiveWorkingDate());
   const [members, setMembers] = useState<Member[]>([]);
   const [attendance, setAttendance] = useState<Record<string, boolean>>({});
+
+  const [distanceStr, setDistanceStr] = useState<string>("");
+  const [mileageStr, setMileageStr] = useState<string>("");
+  const [priceStr, setPriceStr] = useState<string>("");
+
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
   const [forceUnlocked, setForceUnlocked] = useState<boolean>(false);
 
   const loadData = useCallback(async (dateToLoad: string) => {
     try {
-      const [membersList, dateAttendance] = await Promise.all([
+      const [membersList, dateAttendance, totalsMap] = await Promise.all([
         fetchMembers(),
         fetchAttendanceForDate(dateToLoad),
         fetchDailyTotals([dateToLoad]),
@@ -70,6 +83,34 @@ export default function HomePage() {
       }
 
       setAttendance(attendanceMap);
+
+      const dayTotal = totalsMap[dateToLoad];
+      const saved = getSavedFuelParams();
+
+      const dVal =
+        dayTotal?.distance_km !== undefined && dayTotal.distance_km !== null
+          ? String(dayTotal.distance_km)
+          : saved.distance_km > 0
+          ? String(saved.distance_km)
+          : "";
+
+      const mVal =
+        dayTotal?.mileage_kmpl !== undefined && dayTotal.mileage_kmpl !== null
+          ? String(dayTotal.mileage_kmpl)
+          : saved.mileage_kmpl > 0
+          ? String(saved.mileage_kmpl)
+          : "";
+
+      const pVal =
+        dayTotal?.petrol_price !== undefined && dayTotal.petrol_price !== null
+          ? String(dayTotal.petrol_price)
+          : saved.petrol_price > 0
+          ? String(saved.petrol_price)
+          : "";
+
+      setDistanceStr(dVal);
+      setMileageStr(mVal);
+      setPriceStr(pVal);
     } catch {
     } finally {
       setLoading(false);
@@ -96,10 +137,21 @@ export default function HomePage() {
   const isSelectedPast = isDateLocked(selectedDate, todayString);
   const isLocked = isSelectedPast && !forceUnlocked;
 
-  const currentSplit = calculateDaySplit(selectedDate, activeMembers, attendance);
+  const distanceNum = parseFloat(distanceStr) || 0;
+  const mileageNum = parseFloat(mileageStr) || 0;
+  const priceNum = parseFloat(priceStr) || 0;
+
+  const totalCalculatedFuelCost = calculateFuelExpense(distanceNum, mileageNum, priceNum);
+  const currentSplit = calculateDaySplit(
+    selectedDate,
+    activeMembers,
+    attendance,
+    totalCalculatedFuelCost
+  );
   const presentCount = currentSplit.present_count;
   const isHoliday = currentSplit.is_holiday;
   const costPerPerson = activeMembers.length === 0 ? 0 : currentSplit.cost_per_person;
+  const litresNeeded = mileageNum > 0 ? (distanceNum / mileageNum).toFixed(2) : "0.00";
 
   const handleToggleMember = async (memberId: string) => {
     if (isLocked) return;
@@ -111,7 +163,12 @@ export default function HomePage() {
 
     setSaving(true);
     try {
-      await saveAttendance(selectedDate, activeMembers, nextAttendance);
+      await saveAttendance(selectedDate, activeMembers, nextAttendance, {
+        distance_km: distanceNum,
+        mileage_kmpl: mileageNum,
+        petrol_price: priceNum,
+        total_cost: totalCalculatedFuelCost,
+      });
     } finally {
       setSaving(false);
     }
@@ -127,7 +184,52 @@ export default function HomePage() {
 
     setSaving(true);
     try {
-      await saveAttendance(selectedDate, activeMembers, nextAttendance);
+      await saveAttendance(selectedDate, activeMembers, nextAttendance, {
+        distance_km: distanceNum,
+        mileage_kmpl: mileageNum,
+        petrol_price: priceNum,
+        total_cost: totalCalculatedFuelCost,
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleFuelInputChange = async (
+    field: "distance" | "mileage" | "price",
+    valueStr: string
+  ) => {
+    if (isLocked) return;
+
+    const newDistStr = field === "distance" ? valueStr : distanceStr;
+    const newMileStr = field === "mileage" ? valueStr : mileageStr;
+    const newPriceStr = field === "price" ? valueStr : priceStr;
+
+    if (field === "distance") setDistanceStr(valueStr);
+    if (field === "mileage") setMileageStr(valueStr);
+    if (field === "price") setPriceStr(valueStr);
+
+    const d = parseFloat(newDistStr) || 0;
+    const m = parseFloat(newMileStr) || 0;
+    const p = parseFloat(newPriceStr) || 0;
+
+    if (d > 0 || m > 0 || p > 0) {
+      saveDefaultFuelParams({
+        distance_km: d,
+        mileage_kmpl: m,
+        petrol_price: p,
+      });
+    }
+
+    const newTotal = calculateFuelExpense(d, m, p);
+    setSaving(true);
+    try {
+      await saveAttendance(selectedDate, activeMembers, attendance, {
+        distance_km: d,
+        mileage_kmpl: m,
+        petrol_price: p,
+        total_cost: newTotal,
+      });
     } finally {
       setSaving(false);
     }
@@ -144,29 +246,29 @@ export default function HomePage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--bg-app)]">
+    <div className="min-h-screen flex flex-col bg-transparent">
       <Navigation />
       <PWAInstaller />
 
-      <main className="flex-1 max-w-2xl w-full mx-auto px-4 py-5 pb-24 md:pb-12 flex flex-col gap-5">
+      <main className="flex-1 max-w-2xl w-full mx-auto px-4 py-5 pb-28 md:pb-12 flex flex-col gap-5">
         {isWeekendToday && (
-          <div className="p-3 rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] flex items-start gap-3 text-xs">
+          <div className="p-3.5 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] flex items-start gap-3 text-xs shadow-md">
             <AlertCircle className="w-4 h-4 text-[var(--accent-amber)] shrink-0 mt-0.5" />
             <div className="flex-1">
-              <span className="font-heading font-semibold text-[var(--text-main)]">Weekend Non-Travel Notice:</span>{" "}
+              <span className="font-heading font-semibold text-[var(--text-main)]">Weekend Notice:</span>{" "}
               <span className="text-[var(--text-dim)]">
-                Today is Saturday/Sunday. Fuel cost logic only applies to Monday–Friday. Currently viewing the most recent weekday ({formatDateDisplay(selectedDate)}).
+                Today is Saturday/Sunday. Fuel splitting applies to Monday–Friday trips. Viewing most recent weekday ({formatDateDisplay(selectedDate)}).
               </span>
             </div>
           </div>
         )}
 
-        <div className="flex flex-col gap-2 p-3 rounded border border-[var(--border-dim)] bg-[var(--bg-surface)]">
+        <div className="flex flex-col gap-2 p-3.5 rounded-2xl border border-[var(--border-dim)] bg-[var(--bg-surface)] shadow-md">
           <div className="flex items-center justify-between">
             <button
               type="button"
               onClick={() => changeWeek(-1)}
-              className="p-1.5 rounded border border-[var(--border-dim)] hover:border-[var(--border-strong)] text-[var(--text-dim)] hover:text-[var(--text-main)] transition-colors"
+              className="p-1.5 rounded-xl border border-[var(--border-dim)] hover:border-[var(--border-strong)] text-[var(--text-dim)] hover:text-[var(--text-main)] transition-colors"
               aria-label="Previous week"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -178,7 +280,7 @@ export default function HomePage() {
                 {formatFullDate(selectedDate)}
               </span>
               {selectedDate === todayString && (
-                <span className="px-1.5 py-0.5 rounded text-[10px] font-heading font-bold uppercase bg-[var(--accent-amber)] text-black">
+                <span className="px-1.5 py-0.5 rounded-md text-[10px] font-heading font-bold uppercase bg-[var(--accent-amber)] text-black">
                   Today
                 </span>
               )}
@@ -187,7 +289,7 @@ export default function HomePage() {
             <button
               type="button"
               onClick={() => changeWeek(1)}
-              className="p-1.5 rounded border border-[var(--border-dim)] hover:border-[var(--border-strong)] text-[var(--text-dim)] hover:text-[var(--text-main)] transition-colors"
+              className="p-1.5 rounded-xl border border-[var(--border-dim)] hover:border-[var(--border-strong)] text-[var(--text-dim)] hover:text-[var(--text-main)] transition-colors"
               aria-label="Next week"
             >
               <ChevronRight className="w-4 h-4" />
@@ -204,7 +306,7 @@ export default function HomePage() {
                   key={dayStr}
                   type="button"
                   onClick={() => setSelectedDate(dayStr)}
-                  className={`flex flex-col items-center py-2 px-1 rounded border text-center transition-all ${
+                  className={`flex flex-col items-center py-2 px-1 rounded-xl border text-center transition-all ${
                     isSelected
                       ? "border-[var(--accent-amber)] bg-[var(--bg-app)] shadow-sm text-[var(--text-main)] font-semibold"
                       : "border-[var(--border-dim)] bg-[var(--bg-surface-elevated)]/60 text-[var(--text-dim)] hover:border-[var(--border-strong)] hover:text-[var(--text-main)]"
@@ -230,22 +332,112 @@ export default function HomePage() {
           </div>
         </div>
 
-        <div className="relative overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 flex flex-col gap-4">
+        <div className="rounded-2xl border border-[var(--border-dim)] bg-[var(--bg-surface)] p-4 flex flex-col gap-3 shadow-md">
+          <div className="flex items-center justify-between border-b border-[var(--border-dim)] pb-2.5">
+            <div className="flex items-center gap-2">
+              <Fuel className="w-4 h-4 text-[var(--accent-amber)]" />
+              <span className="text-xs font-heading font-semibold uppercase tracking-wider text-[var(--text-main)]">
+                Trip & Fuel Inputs
+              </span>
+            </div>
+            <span className="text-[11px] font-num text-[var(--text-dim)]">
+              (Distance ÷ Mileage) × Rate
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="p-2.5 rounded-xl border border-[var(--border-dim)] bg-[var(--bg-app)] flex flex-col gap-1 focus-within:border-[var(--accent-amber)] transition-colors">
+              <label className="text-[10px] uppercase font-heading text-[var(--text-dim)] flex items-center gap-1">
+                <Route className="w-3 h-3 text-[var(--accent-amber)]" /> Distance Travelled
+              </label>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  step="any"
+                  disabled={isLocked}
+                  placeholder="0"
+                  value={distanceStr}
+                  onChange={(e) => handleFuelInputChange("distance", e.target.value)}
+                  className="w-full bg-transparent font-num font-bold text-base text-[var(--text-main)] placeholder:text-[var(--text-dim)]/40 focus:outline-none disabled:opacity-60"
+                />
+                <span className="text-xs font-heading text-[var(--text-dim)] shrink-0">km</span>
+              </div>
+            </div>
+
+            <div className="p-2.5 rounded-xl border border-[var(--border-dim)] bg-[var(--bg-app)] flex flex-col gap-1 focus-within:border-[var(--accent-teal)] transition-colors">
+              <label className="text-[10px] uppercase font-heading text-[var(--text-dim)] flex items-center gap-1">
+                <Gauge className="w-3 h-3 text-[var(--accent-teal)]" /> Vehicle Mileage
+              </label>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  step="any"
+                  disabled={isLocked}
+                  placeholder="0"
+                  value={mileageStr}
+                  onChange={(e) => handleFuelInputChange("mileage", e.target.value)}
+                  className="w-full bg-transparent font-num font-bold text-base text-[var(--text-main)] placeholder:text-[var(--text-dim)]/40 focus:outline-none disabled:opacity-60"
+                />
+                <span className="text-xs font-heading text-[var(--text-dim)] shrink-0">km/L</span>
+              </div>
+            </div>
+
+            <div className="p-2.5 rounded-xl border border-[var(--border-dim)] bg-[var(--bg-app)] flex flex-col gap-1 focus-within:border-[var(--accent-amber)] transition-colors">
+              <label className="text-[10px] uppercase font-heading text-[var(--text-dim)] flex items-center gap-1">
+                <Fuel className="w-3 h-3 text-[var(--accent-amber)]" /> Petrol Price
+              </label>
+              <div className="flex items-center gap-1">
+                <span className="text-xs font-heading text-[var(--text-dim)] shrink-0">₹</span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  step="any"
+                  disabled={isLocked}
+                  placeholder="0"
+                  value={priceStr}
+                  onChange={(e) => handleFuelInputChange("price", e.target.value)}
+                  className="w-full bg-transparent font-num font-bold text-base text-[var(--text-main)] placeholder:text-[var(--text-dim)]/40 focus:outline-none disabled:opacity-60"
+                />
+                <span className="text-xs font-heading text-[var(--text-dim)] shrink-0">/ L</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="p-2 rounded-xl bg-[var(--bg-surface-elevated)]/40 border border-[var(--border-dim)] flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[11px] font-num text-[var(--text-dim)]">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span>{distanceNum} km ÷ {mileageNum} km/L</span>
+              <span>= <strong className="text-[var(--text-main)]">{litresNeeded} L fuel</strong></span>
+            </div>
+            <div className="flex items-center gap-1">
+              <span>{litresNeeded} L × ₹{priceNum}/L =</span>
+              <strong className="text-[var(--accent-amber)] font-bold text-xs">
+                ₹{totalCalculatedFuelCost.toFixed(2)} Total
+              </strong>
+            </div>
+          </div>
+        </div>
+
+        <div className="relative overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 flex flex-col gap-4 shadow-xl">
           <div className="flex items-center justify-between border-b border-[var(--border-dim)] pb-3">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-heading uppercase tracking-widest text-[var(--text-dim)]">
+              <span className="text-xs font-heading uppercase tracking-widest text-[var(--accent-amber)]">
                 Daily Split Readout
               </span>
               {activeMembers.length === 0 ? (
-                <span className="px-2 py-0.5 rounded text-[11px] font-heading font-semibold bg-[var(--border-dim)] text-[var(--text-dim)]">
+                <span className="px-2 py-0.5 rounded-md text-[11px] font-heading font-semibold bg-[var(--border-dim)] text-[var(--text-dim)]">
                   Awaiting Members
                 </span>
               ) : isHoliday ? (
-                <span className="px-2 py-0.5 rounded text-[11px] font-heading font-semibold bg-[var(--border-dim)] text-[var(--text-dim)] flex items-center gap-1">
+                <span className="px-2 py-0.5 rounded-md text-[11px] font-heading font-semibold bg-[var(--border-dim)] text-[var(--text-dim)] flex items-center gap-1">
                   <Palmtree className="w-3 h-3 text-[var(--accent-amber)]" /> Holiday / No Travel
                 </span>
               ) : (
-                <span className="px-2 py-0.5 rounded text-[11px] font-heading font-semibold bg-[var(--accent-teal-soft)] text-[var(--accent-teal)] flex items-center gap-1">
+                <span className="px-2 py-0.5 rounded-md text-[11px] font-heading font-semibold bg-[var(--accent-teal-soft)] text-[var(--accent-teal)] flex items-center gap-1 border border-[var(--accent-teal)]/20">
                   <Car className="w-3 h-3" /> In Transit
                 </span>
               )}
@@ -294,9 +486,9 @@ export default function HomePage() {
 
             <div className="flex sm:flex-col justify-between sm:items-end gap-1 pt-2 sm:pt-0 border-t sm:border-t-0 border-[var(--border-dim)]">
               <div className="text-left sm:text-right">
-                <span className="text-[11px] text-[var(--text-dim)] uppercase font-heading">Total Fuel Cost</span>
+                <span className="text-[11px] text-[var(--text-dim)] uppercase font-heading">Calculated Fuel Total</span>
                 <p className="font-num text-lg font-bold text-[var(--text-main)]">
-                  ₹{activeMembers.length === 0 || isHoliday ? "0.00" : `${DAILY_FUEL_COST}.00`}
+                  ₹{activeMembers.length === 0 || isHoliday ? "0.00" : totalCalculatedFuelCost.toFixed(2)}
                 </p>
               </div>
               <div className="text-right">
@@ -312,8 +504,8 @@ export default function HomePage() {
             <div className="text-[11px] text-[var(--text-dim)]">
               {activeMembers.length === 0 && "No members in carpool yet. Add your group members below."}
               {activeMembers.length > 0 && presentCount === 0 && "Zero present members. Cost = ₹0 (nil) for everyone."}
-              {activeMembers.length > 0 && presentCount === 1 && "Only 1 member present. That member absorbs the full ₹250 alone."}
-              {activeMembers.length > 0 && presentCount > 1 && `₹${DAILY_FUEL_COST} split equally among ${presentCount} present carpoolers.`}
+              {activeMembers.length > 0 && presentCount === 1 && `Only 1 member present. That member absorbs the full ₹${totalCalculatedFuelCost.toFixed(2)} alone.`}
+              {activeMembers.length > 0 && presentCount > 1 && `₹${totalCalculatedFuelCost.toFixed(2)} split equally among ${presentCount} present carpoolers.`}
             </div>
 
             {!isLocked && activeMembers.length > 0 && (
@@ -321,14 +513,14 @@ export default function HomePage() {
                 <button
                   type="button"
                   onClick={() => handleMarkAll(true)}
-                  className="px-2 py-1 text-xs font-heading font-medium rounded border border-[var(--border-dim)] hover:border-[var(--accent-teal)] hover:text-[var(--accent-teal)] transition-colors"
+                  className="px-2.5 py-1 text-xs font-heading font-medium rounded-xl border border-[var(--border-dim)] hover:border-[var(--accent-teal)] hover:text-[var(--accent-teal)] transition-colors"
                 >
                   All Present
                 </button>
                 <button
                   type="button"
                   onClick={() => handleMarkAll(false)}
-                  className="px-2 py-1 text-xs font-heading font-medium rounded border border-[var(--border-dim)] hover:border-[var(--accent-red)] hover:text-[var(--accent-red)] transition-colors"
+                  className="px-2.5 py-1 text-xs font-heading font-medium rounded-xl border border-[var(--border-dim)] hover:border-[var(--accent-red)] hover:text-[var(--accent-red)] transition-colors"
                 >
                   Holiday (All Absent)
                 </button>
@@ -351,11 +543,11 @@ export default function HomePage() {
           </div>
 
           {loading ? (
-            <div className="p-8 rounded border border-[var(--border-dim)] bg-[var(--bg-surface)] text-center text-xs text-[var(--text-dim)]">
+            <div className="p-8 rounded-2xl border border-[var(--border-dim)] bg-[var(--bg-surface)] text-center text-xs text-[var(--text-dim)]">
               Loading members and attendance...
             </div>
           ) : activeMembers.length === 0 ? (
-            <div className="p-8 rounded-xl border border-[var(--border-dim)] bg-[var(--bg-surface)] text-center flex flex-col items-center gap-3">
+            <div className="p-8 rounded-2xl border border-[var(--border-dim)] bg-[var(--bg-surface)] text-center flex flex-col items-center gap-3 shadow-md">
               <div className="w-12 h-12 rounded-full border border-[var(--border-strong)] bg-[var(--bg-app)] flex items-center justify-center text-[var(--accent-amber)]">
                 <Users className="w-6 h-6" />
               </div>
@@ -364,12 +556,12 @@ export default function HomePage() {
                   No carpool members added yet
                 </h3>
                 <p className="text-xs text-[var(--text-dim)] mt-1">
-                  Add yourself and your carpool group members to start calculating the daily ₹250 fuel split.
+                  Add yourself and your carpool group members to start calculating the daily fuel split.
                 </p>
               </div>
               <Link
                 href="/members"
-                className="px-4 py-2 rounded text-xs font-heading font-semibold bg-[var(--accent-amber)] text-black hover:bg-[var(--accent-amber-hover)] transition-colors flex items-center gap-1.5 mt-1"
+                className="px-4 py-2 rounded-xl text-xs font-heading font-semibold bg-[var(--accent-amber)] text-black hover:bg-[var(--accent-amber-hover)] transition-colors flex items-center gap-1.5 mt-1"
               >
                 <UserPlus className="w-4 h-4" />
                 Add Members
@@ -384,7 +576,7 @@ export default function HomePage() {
                 return (
                   <div
                     key={member.id}
-                    className={`flex items-center justify-between p-3.5 rounded-lg border transition-all ${
+                    className={`flex items-center justify-between p-3.5 rounded-2xl border transition-all shadow-sm ${
                       isPresent
                         ? "border-[var(--accent-teal)]/40 bg-[var(--bg-surface)]"
                         : "border-[var(--border-dim)] bg-[var(--bg-surface)]/60 opacity-80"

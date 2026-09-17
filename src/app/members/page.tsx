@@ -2,7 +2,6 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { Navigation } from "../../components/Navigation";
-import { ScrollReveal } from "../../components/ScrollReveal";
 import {
   fetchMembers,
   addMember,
@@ -115,14 +114,14 @@ export default function MembersPage() {
   const inactiveMembers = members.filter((m) => !m.is_active);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--bg-app)]">
+    <div className="min-h-screen flex flex-col bg-transparent">
       <Navigation />
 
-      <main className="flex-1 max-w-2xl w-full mx-auto px-4 py-5 pb-24 md:pb-12 flex flex-col gap-5">
-        <div className="flex items-center justify-between p-4 rounded-xl border border-[var(--border-dim)] bg-[var(--bg-surface)]">
+      <main className="flex-1 max-w-2xl w-full mx-auto px-4 py-5 pb-28 md:pb-12 flex flex-col gap-5">
+        <div className="flex items-center justify-between p-4 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)]/90 backdrop-blur-md shadow-xl">
           <div>
-            <span className="text-xs font-heading uppercase tracking-widest text-[var(--text-dim)] flex items-center gap-1.5">
-              <Users className="w-3.5 h-3.5 text-[var(--accent-amber)]" />
+            <span className="text-xs font-heading uppercase tracking-widest text-[var(--accent-amber)] flex items-center gap-1.5">
+              <Users className="w-3.5 h-3.5" />
               Carpool Roster
             </span>
             <h1 className="text-lg font-heading font-bold text-[var(--text-main)] mt-0.5">
@@ -137,45 +136,43 @@ export default function MembersPage() {
           </div>
         </div>
 
-        <ScrollReveal delayMs={50}>
-          <form
-            onSubmit={handleAddMember}
-            className="p-4 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] flex flex-col gap-3"
-          >
-            <h2 className="text-xs font-heading uppercase tracking-widest text-[var(--text-dim)] flex items-center gap-1.5">
-              <UserPlus className="w-3.5 h-3.5 text-[var(--accent-amber)]" />
-              Add New Member
-            </h2>
+        <form
+          onSubmit={handleAddMember}
+          className="p-4 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] flex flex-col gap-3 shadow-md"
+        >
+          <h2 className="text-xs font-heading uppercase tracking-widest text-[var(--accent-amber)] flex items-center gap-1.5">
+            <UserPlus className="w-3.5 h-3.5" />
+            Add New Member
+          </h2>
 
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            <input
+              type="text"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder="Enter member name (e.g. Maya)"
+              className="flex-1 px-3 py-2 text-sm rounded-xl border border-[var(--border-dim)] bg-[var(--bg-app)] text-[var(--text-main)] placeholder:text-[var(--text-dim)] focus:outline-none focus:border-[var(--accent-amber)]"
+            />
+
+            <label className="flex items-center gap-2 px-3 py-2 rounded-xl border border-[var(--border-dim)] bg-[var(--bg-app)] text-xs text-[var(--text-dim)] cursor-pointer select-none">
               <input
-                type="text"
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder="Enter member name (e.g. Maya)"
-                className="flex-1 px-3 py-2 text-sm rounded border border-[var(--border-dim)] bg-[var(--bg-app)] text-[var(--text-main)] placeholder:text-[var(--text-dim)] focus:outline-none focus:border-[var(--accent-amber)]"
+                type="checkbox"
+                checked={newIsOwner}
+                onChange={(e) => setNewIsOwner(e.target.checked)}
+                className="rounded accent-[var(--accent-amber)] w-4 h-4 cursor-pointer"
               />
+              <span>Set as Car Owner</span>
+            </label>
 
-              <label className="flex items-center gap-2 px-3 py-2 rounded border border-[var(--border-dim)] bg-[var(--bg-app)] text-xs text-[var(--text-dim)] cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={newIsOwner}
-                  onChange={(e) => setNewIsOwner(e.target.checked)}
-                  className="rounded accent-[var(--accent-amber)] w-4 h-4 cursor-pointer"
-                />
-                <span>Set as Car Owner</span>
-              </label>
-
-              <button
-                type="submit"
-                disabled={!newName.trim() || processing}
-                className="px-4 py-2 text-xs font-heading font-semibold bg-[var(--accent-amber)] text-black rounded hover:bg-[var(--accent-amber-hover)] disabled:opacity-50 transition-colors"
-              >
-                Add Member
-              </button>
-            </div>
-          </form>
-        </ScrollReveal>
+            <button
+              type="submit"
+              disabled={!newName.trim() || processing}
+              className="px-4 py-2 text-xs font-heading font-semibold bg-[var(--accent-amber)] text-black rounded-xl hover:bg-[var(--accent-amber-hover)] disabled:opacity-50 transition-colors"
+            >
+              Add Member
+            </button>
+          </div>
+        </form>
 
         <div className="flex flex-col gap-2">
           <h2 className="text-xs font-heading uppercase tracking-widest text-[var(--text-dim)] px-1">
@@ -183,106 +180,107 @@ export default function MembersPage() {
           </h2>
 
           {loading ? (
-            <div className="p-8 rounded border border-[var(--border-dim)] bg-[var(--bg-surface)] text-center text-xs text-[var(--text-dim)]">
+            <div className="p-8 rounded-2xl border border-[var(--border-dim)] bg-[var(--bg-surface)] text-center text-xs text-[var(--text-dim)]">
               Loading roster...
             </div>
           ) : activeMembers.length === 0 ? (
-            <div className="p-6 rounded border border-[var(--border-dim)] bg-[var(--bg-surface)] text-center text-xs text-[var(--text-dim)]">
+            <div className="p-6 rounded-2xl border border-[var(--border-dim)] bg-[var(--bg-surface)] text-center text-xs text-[var(--text-dim)]">
               No active members in group.
             </div>
           ) : (
             <div className="flex flex-col gap-2">
-              {activeMembers.map((member, idx) => {
+              {activeMembers.map((member) => {
                 const isEditing = editingId === member.id;
 
                 return (
-                  <ScrollReveal key={member.id} delayMs={idx * 50}>
-                    <div className="p-3.5 rounded-lg border border-[var(--border-dim)] bg-[var(--bg-surface)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div
-                          className={`w-9 h-9 rounded-full flex items-center justify-center font-heading font-bold text-sm shrink-0 border ${
-                            member.is_car_owner
-                              ? "bg-[var(--accent-amber-soft)] border-[var(--accent-amber)] text-[var(--accent-amber)]"
-                              : "bg-[var(--bg-surface-elevated)] border-[var(--border-strong)] text-[var(--text-main)]"
-                          }`}
-                        >
-                          {member.name.charAt(0).toUpperCase()}
-                        </div>
-
-                        {isEditing ? (
-                          <div className="flex items-center gap-1.5 flex-1 min-w-0">
-                            <input
-                              type="text"
-                              value={editingName}
-                              onChange={(e) => setEditingName(e.target.value)}
-                              className="px-2 py-1 text-sm rounded border border-[var(--border-strong)] bg-[var(--bg-app)] text-[var(--text-main)] focus:outline-none focus:border-[var(--accent-amber)]"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => handleSaveEdit(member.id)}
-                              className="p-1 rounded bg-[var(--accent-teal)] text-white hover:opacity-90"
-                              aria-label="Save member name"
-                            >
-                              <Check className="w-4 h-4" />
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className="font-heading font-semibold text-sm text-[var(--text-main)] truncate">
-                                {member.name}
-                              </span>
-                              {member.is_car_owner && (
-                                <span className="px-1.5 py-0.2 rounded text-[9px] font-bold uppercase bg-[var(--accent-amber-soft)] text-[var(--accent-amber)] border border-[var(--accent-amber)]/30 flex items-center gap-1">
-                                  <Car className="w-2.5 h-2.5" /> Owner
-                                </span>
-                              )}
-                            </div>
-                            <span className="text-[11px] text-[var(--text-dim)]">
-                              {member.is_car_owner
-                                ? "Fuel payee • included in daily cost split"
-                                : "Carpool passenger"}
-                            </span>
-                          </div>
-                        )}
+                  <div
+                    key={member.id}
+                    className="p-3.5 rounded-2xl border border-[var(--border-dim)] bg-[var(--bg-surface)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className={`w-9 h-9 rounded-full flex items-center justify-center font-heading font-bold text-sm shrink-0 border ${
+                          member.is_car_owner
+                            ? "bg-[var(--accent-amber-soft)] border-[var(--accent-amber)] text-[var(--accent-amber)]"
+                            : "bg-[var(--bg-surface-elevated)] border-[var(--border-strong)] text-[var(--text-main)]"
+                        }`}
+                      >
+                        {member.name.charAt(0).toUpperCase()}
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0 border-t sm:border-t-0 pt-2 sm:pt-0 border-[var(--border-dim)] justify-end">
-                        {!member.is_car_owner && (
+                      {isEditing ? (
+                        <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                          <input
+                            type="text"
+                            value={editingName}
+                            onChange={(e) => setEditingName(e.target.value)}
+                            className="px-2 py-1 text-sm rounded-xl border border-[var(--border-strong)] bg-[var(--bg-app)] text-[var(--text-main)] focus:outline-none focus:border-[var(--accent-amber)]"
+                          />
                           <button
                             type="button"
-                            disabled={processing}
-                            onClick={() => handleSetOwner(member.id)}
-                            className="px-2 py-1 text-xs font-heading font-medium rounded border border-[var(--border-dim)] hover:border-[var(--accent-amber)] hover:text-[var(--accent-amber)] text-[var(--text-dim)] transition-colors"
+                            onClick={() => handleSaveEdit(member.id)}
+                            className="p-1.5 rounded-lg bg-[var(--accent-teal)] text-white hover:opacity-90"
+                            aria-label="Save member name"
                           >
-                            Set as Owner
+                            <Check className="w-4 h-4" />
                           </button>
-                        )}
+                        </div>
+                      ) : (
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="font-heading font-semibold text-sm text-[var(--text-main)] truncate">
+                              {member.name}
+                            </span>
+                            {member.is_car_owner && (
+                              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-[var(--accent-amber-soft)] text-[var(--accent-amber)] border border-[var(--accent-amber)]/30 flex items-center gap-1">
+                                <Car className="w-2.5 h-2.5" /> Owner
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[11px] text-[var(--text-dim)]">
+                            {member.is_car_owner
+                              ? "Fuel payee • included in daily cost split"
+                              : "Carpool passenger"}
+                          </span>
+                        </div>
+                      )}
+                    </div>
 
-                        {!isEditing && (
-                          <button
-                            type="button"
-                            onClick={() => handleStartEdit(member)}
-                            className="p-1.5 rounded border border-[var(--border-dim)] hover:border-[var(--border-strong)] text-[var(--text-dim)] hover:text-[var(--text-main)] transition-colors"
-                            aria-label="Edit name"
-                          >
-                            <Edit2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-
+                    <div className="flex items-center gap-2 shrink-0 border-t sm:border-t-0 pt-2 sm:pt-0 border-[var(--border-dim)] justify-end">
+                      {!member.is_car_owner && (
                         <button
                           type="button"
                           disabled={processing}
-                          onClick={() => handleToggleActive(member.id, true)}
-                          className="p-1.5 rounded border border-[var(--border-dim)] hover:border-[var(--accent-red)] text-[var(--text-dim)] hover:text-[var(--accent-red)] transition-colors"
-                          aria-label="Remove member"
-                          title="Remove from active carpool (preserves past history)"
+                          onClick={() => handleSetOwner(member.id)}
+                          className="px-2.5 py-1 text-xs font-heading font-medium rounded-xl border border-[var(--border-dim)] hover:border-[var(--accent-amber)] hover:text-[var(--accent-amber)] text-[var(--text-dim)] transition-colors"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          Set as Owner
                         </button>
-                      </div>
+                      )}
+
+                      {!isEditing && (
+                        <button
+                          type="button"
+                          onClick={() => handleStartEdit(member)}
+                          className="p-1.5 rounded-xl border border-[var(--border-dim)] hover:border-[var(--border-strong)] text-[var(--text-dim)] hover:text-[var(--text-main)] transition-colors"
+                          aria-label="Edit name"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        disabled={processing}
+                        onClick={() => handleToggleActive(member.id, true)}
+                        className="p-1.5 rounded-xl border border-[var(--border-dim)] hover:border-[var(--accent-red)] text-[var(--text-dim)] hover:text-[var(--accent-red)] transition-colors"
+                        aria-label="Remove member"
+                        title="Remove from active carpool (preserves past history)"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
-                  </ScrollReveal>
+                  </div>
                 );
               })}
             </div>
@@ -303,7 +301,7 @@ export default function MembersPage() {
               {inactiveMembers.map((member) => (
                 <div
                   key={member.id}
-                  className="p-3 rounded-lg border border-[var(--border-dim)] bg-[var(--bg-surface)]/50 opacity-70 flex items-center justify-between"
+                  className="p-3 rounded-2xl border border-[var(--border-dim)] bg-[var(--bg-surface)]/50 opacity-70 flex items-center justify-between"
                 >
                   <span className="text-xs font-heading text-[var(--text-dim)] line-through">
                     {member.name}

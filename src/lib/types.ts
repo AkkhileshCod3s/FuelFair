@@ -15,11 +15,20 @@ export interface DailyAttendance {
   created_at?: string;
 }
 
+export interface FuelParams {
+  distance_km: number;
+  mileage_kmpl: number;
+  petrol_price: number;
+}
+
 export interface DailyTotals {
   date: string;
   total_cost: number;
   present_count: number;
   is_holiday: boolean;
+  distance_km?: number;
+  mileage_kmpl?: number;
+  petrol_price?: number;
 }
 
 export interface DaySplitResult {

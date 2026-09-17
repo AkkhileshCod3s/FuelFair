@@ -1,37 +1,37 @@
 @import "tailwindcss";
 
 :root {
-  --bg-app: #F5F1EA;
-  --bg-surface: #EDE7DC;
-  --bg-surface-elevated: #E5DFC0;
-  --text-main: #1C1B19;
-  --text-dim: #6F6A60;
-  --border-dim: rgba(28, 27, 25, 0.12);
-  --border-strong: rgba(28, 27, 25, 0.24);
-  --accent-amber: #E8611C;
-  --accent-amber-hover: #D1510F;
-  --accent-amber-soft: rgba(232, 97, 28, 0.12);
-  --accent-teal: #2C6E63;
-  --accent-teal-soft: rgba(44, 110, 99, 0.12);
-  --accent-red: #B23A3A;
-  --accent-red-soft: rgba(178, 58, 58, 0.12);
+  --bg-app: #0A0A0C;
+  --bg-surface: #131417;
+  --bg-surface-elevated: #1B1C22;
+  --text-main: #EDEDED;
+  --text-dim: #8B8D97;
+  --border-dim: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --accent-amber: #E5A93B;
+  --accent-amber-hover: #F0B548;
+  --accent-amber-soft: rgba(229, 169, 59, 0.14);
+  --accent-teal: #2C7A6E;
+  --accent-teal-soft: rgba(44, 122, 110, 0.14);
+  --accent-red: #A83B3B;
+  --accent-red-soft: rgba(168, 59, 59, 0.14);
 }
 
 .dark {
-  --bg-app: #16171A;
-  --bg-surface: #1E2024;
-  --bg-surface-elevated: #282B31;
-  --text-main: #ECE7DE;
-  --text-dim: #8E887E;
-  --border-dim: rgba(236, 231, 222, 0.12);
-  --border-strong: rgba(236, 231, 222, 0.24);
-  --accent-amber: #E8611C;
-  --accent-amber-hover: #FF7833;
-  --accent-amber-soft: rgba(232, 97, 28, 0.18);
-  --accent-teal: #368276;
-  --accent-teal-soft: rgba(54, 130, 118, 0.18);
-  --accent-red: #C54444;
-  --accent-red-soft: rgba(197, 68, 68, 0.18);
+  --bg-app: #0A0A0C;
+  --bg-surface: #131417;
+  --bg-surface-elevated: #1B1C22;
+  --text-main: #EDEDED;
+  --text-dim: #8B8D97;
+  --border-dim: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --accent-amber: #E5A93B;
+  --accent-amber-hover: #F0B548;
+  --accent-amber-soft: rgba(229, 169, 59, 0.14);
+  --accent-teal: #2C7A6E;
+  --accent-teal-soft: rgba(44, 122, 110, 0.14);
+  --accent-red: #A83B3B;
+  --accent-red-soft: rgba(168, 59, 59, 0.14);
 }
 
 * {
@@ -45,7 +45,6 @@ html, body {
   min-height: 100%;
   font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
   letter-spacing: -0.01em;
-  transition: background-color 200ms ease, color 200ms ease;
 }
 
 h1, h2, h3, h4, h5, h6, .font-heading {
@@ -56,6 +55,45 @@ h1, h2, h3, h4, h5, h6, .font-heading {
 .font-num {
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.03em;
+}
+
+.dot-field-bg {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 0;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.22) 1.5px, transparent 1.5px);
+  background-size: 24px 24px;
+  background-position: center;
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, black 5%, black 95%, transparent 100%),
+                      linear-gradient(to bottom, transparent 0%, black 5%, black 95%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to right, transparent 0%, black 5%, black 95%, transparent 100%),
+              linear-gradient(to bottom, transparent 0%, black 5%, black 95%, transparent 100%);
+  mask-composite: intersect;
+}
+
+.dot-field-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(to right, #0A0A0C 0%, transparent 5%, transparent 95%, #0A0A0C 100%),
+    linear-gradient(to bottom, #0A0A0C 0%, transparent 5%, transparent 95%, #0A0A0C 100%);
+}
+
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
 }
 
 .reveal-item {

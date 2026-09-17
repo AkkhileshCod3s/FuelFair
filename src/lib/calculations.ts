@@ -1,12 +1,29 @@
 import { Member, DailyAttendance, DailyTotals, DaySplitResult, WeekSummaryData, MemberWeekBreakdown } from "./types";
 import { getWeekDays } from "./dateUtils";
 
-export const DAILY_FUEL_COST = 250;
+export const DEFAULT_DISTANCE_KM = 40;
+export const DEFAULT_MILEAGE_KMPL = 16;
+export const DEFAULT_PETROL_PRICE = 100;
+export const DEFAULT_FUEL_COST = 250;
+
+export function calculateFuelExpense(
+  distanceKm: number,
+  mileageKmpl: number,
+  petrolPrice: number
+): number {
+  if (distanceKm <= 0 || mileageKmpl <= 0 || petrolPrice <= 0) {
+    return 0;
+  }
+  const litres = distanceKm / mileageKmpl;
+  const cost = litres * petrolPrice;
+  return Number(cost.toFixed(2));
+}
 
 export function calculateDaySplit(
   date: string,
   members: Member[],
-  attendanceState: Record<string, boolean>
+  attendanceState: Record<string, boolean>,
+  fuelCost: number = DEFAULT_FUEL_COST
 ): DaySplitResult {
   const activeMembers = members.filter((m) => m.is_active);
   const presentMemberIds = activeMembers.filter((m) => attendanceState[m.id] === true);
@@ -27,7 +44,8 @@ export function calculateDaySplit(
     };
   }
 
-  const costPerPerson = Number((DAILY_FUEL_COST / presentCount).toFixed(2));
+  const normalizedCost = fuelCost > 0 ? fuelCost : DEFAULT_FUEL_COST;
+  const costPerPerson = Number((normalizedCost / presentCount).toFixed(2));
   const attendanceMap: Record<string, { is_present: boolean; cost_share: number }> = {};
 
   for (const m of activeMembers) {
@@ -40,7 +58,7 @@ export function calculateDaySplit(
 
   return {
     date,
-    total_cost: DAILY_FUEL_COST,
+    total_cost: normalizedCost,
     present_count: presentCount,
     is_holiday: false,
     cost_per_person: costPerPerson,

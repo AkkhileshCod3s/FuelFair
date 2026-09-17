@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculateDaySplit, compileWeekSummary, DAILY_FUEL_COST } from "../src/lib/calculations";
+import {
+  calculateDaySplit,
+  compileWeekSummary,
+  calculateFuelExpense,
+  DEFAULT_FUEL_COST,
+} from "../src/lib/calculations";
 import { Member, DailyAttendance, DailyTotals } from "../src/lib/types";
 
 const members: Member[] = [
@@ -9,13 +14,45 @@ const members: Member[] = [
   { id: "3", name: "Priya", is_car_owner: false, is_active: true },
 ];
 
-test("DAILY_FUEL_COST is 250", () => {
-  assert.equal(DAILY_FUEL_COST, 250);
+test("DEFAULT_FUEL_COST is 250", () => {
+  assert.equal(DEFAULT_FUEL_COST, 250);
+});
+
+test("calculateFuelExpense: (40 km / 16 kmpl) * 100 = 250", () => {
+  const cost = calculateFuelExpense(40, 16, 100);
+  assert.equal(cost, 250);
+});
+
+test("calculateFuelExpense: (50 km / 15 kmpl) * 105 = 350", () => {
+  const cost = calculateFuelExpense(50, 15, 105);
+  assert.equal(cost, 350);
+});
+
+test("calculateFuelExpense handles 0 distance or 0 mileage gracefully", () => {
+  assert.equal(calculateFuelExpense(0, 16, 100), 0);
+  assert.equal(calculateFuelExpense(40, 0, 100), 0);
+  assert.equal(calculateFuelExpense(40, 16, 0), 0);
+});
+
+test("Dynamic fuel cost calculation split among 3 present members", () => {
+  const dynamicCost = calculateFuelExpense(60, 15, 100);
+  assert.equal(dynamicCost, 400);
+
+  const attendance = { "1": true, "2": true, "3": true };
+  const split = calculateDaySplit("2026-09-15", members, attendance, dynamicCost);
+
+  assert.equal(split.is_holiday, false);
+  assert.equal(split.present_count, 3);
+  assert.equal(split.total_cost, 400);
+  assert.equal(split.cost_per_person, 133.33);
+  assert.equal(split.attendanceMap["1"].cost_share, 133.33);
+  assert.equal(split.attendanceMap["2"].cost_share, 133.33);
+  assert.equal(split.attendanceMap["3"].cost_share, 133.33);
 });
 
 test("Three members present: ₹250 / 3 = ₹83.33 each", () => {
   const attendance = { "1": true, "2": true, "3": true };
-  const split = calculateDaySplit("2026-09-15", members, attendance);
+  const split = calculateDaySplit("2026-09-15", members, attendance, 250);
 
   assert.equal(split.is_holiday, false);
   assert.equal(split.present_count, 3);
@@ -28,7 +65,7 @@ test("Three members present: ₹250 / 3 = ₹83.33 each", () => {
 
 test("Two members present, one absent: ₹250 / 2 = ₹125 each, absent = 0", () => {
   const attendance = { "1": true, "2": true, "3": false };
-  const split = calculateDaySplit("2026-09-15", members, attendance);
+  const split = calculateDaySplit("2026-09-15", members, attendance, 250);
 
   assert.equal(split.is_holiday, false);
   assert.equal(split.present_count, 2);
@@ -42,7 +79,7 @@ test("Two members present, one absent: ₹250 / 2 = ₹125 each, absent = 0", ()
 
 test("Only one member present: absorbs full ₹250 alone", () => {
   const attendance = { "1": true, "2": false, "3": false };
-  const split = calculateDaySplit("2026-09-15", members, attendance);
+  const split = calculateDaySplit("2026-09-15", members, attendance, 250);
 
   assert.equal(split.is_holiday, false);
   assert.equal(split.present_count, 1);
@@ -55,7 +92,7 @@ test("Only one member present: absorbs full ₹250 alone", () => {
 
 test("Zero members present: Holiday / No Travel, cost = 0", () => {
   const attendance = { "1": false, "2": false, "3": false };
-  const split = calculateDaySplit("2026-09-15", members, attendance);
+  const split = calculateDaySplit("2026-09-15", members, attendance, 250);
 
   assert.equal(split.is_holiday, true);
   assert.equal(split.present_count, 0);
