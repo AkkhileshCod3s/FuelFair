@@ -1,0 +1,99 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { calculateDaySplit, compileWeekSummary, DAILY_FUEL_COST } from "../src/lib/calculations";
+import { Member, DailyAttendance, DailyTotals } from "../src/lib/types";
+
+const members: Member[] = [
+  { id: "1", name: "Rohan", is_car_owner: true, is_active: true },
+  { id: "2", name: "Aarav", is_car_owner: false, is_active: true },
+  { id: "3", name: "Priya", is_car_owner: false, is_active: true },
+];
+
+test("DAILY_FUEL_COST is 250", () => {
+  assert.equal(DAILY_FUEL_COST, 250);
+});
+
+test("Three members present: ₹250 / 3 = ₹83.33 each", () => {
+  const attendance = { "1": true, "2": true, "3": true };
+  const split = calculateDaySplit("2026-09-15", members, attendance);
+
+  assert.equal(split.is_holiday, false);
+  assert.equal(split.present_count, 3);
+  assert.equal(split.total_cost, 250);
+  assert.equal(split.cost_per_person, 83.33);
+  assert.equal(split.attendanceMap["1"].cost_share, 83.33);
+  assert.equal(split.attendanceMap["2"].cost_share, 83.33);
+  assert.equal(split.attendanceMap["3"].cost_share, 83.33);
+});
+
+test("Two members present, one absent: ₹250 / 2 = ₹125 each, absent = 0", () => {
+  const attendance = { "1": true, "2": true, "3": false };
+  const split = calculateDaySplit("2026-09-15", members, attendance);
+
+  assert.equal(split.is_holiday, false);
+  assert.equal(split.present_count, 2);
+  assert.equal(split.total_cost, 250);
+  assert.equal(split.cost_per_person, 125);
+  assert.equal(split.attendanceMap["1"].cost_share, 125);
+  assert.equal(split.attendanceMap["2"].cost_share, 125);
+  assert.equal(split.attendanceMap["3"].cost_share, 0);
+  assert.equal(split.attendanceMap["3"].is_present, false);
+});
+
+test("Only one member present: absorbs full ₹250 alone", () => {
+  const attendance = { "1": true, "2": false, "3": false };
+  const split = calculateDaySplit("2026-09-15", members, attendance);
+
+  assert.equal(split.is_holiday, false);
+  assert.equal(split.present_count, 1);
+  assert.equal(split.total_cost, 250);
+  assert.equal(split.cost_per_person, 250);
+  assert.equal(split.attendanceMap["1"].cost_share, 250);
+  assert.equal(split.attendanceMap["2"].cost_share, 0);
+  assert.equal(split.attendanceMap["3"].cost_share, 0);
+});
+
+test("Zero members present: Holiday / No Travel, cost = 0", () => {
+  const attendance = { "1": false, "2": false, "3": false };
+  const split = calculateDaySplit("2026-09-15", members, attendance);
+
+  assert.equal(split.is_holiday, true);
+  assert.equal(split.present_count, 0);
+  assert.equal(split.total_cost, 0);
+  assert.equal(split.cost_per_person, 0);
+  assert.equal(split.attendanceMap["1"].cost_share, 0);
+  assert.equal(split.attendanceMap["2"].cost_share, 0);
+  assert.equal(split.attendanceMap["3"].cost_share, 0);
+});
+
+test("Weekly compilation correctly sums shares and computes owedToOwner", () => {
+  const attendances: DailyAttendance[] = [
+    { date: "2026-09-14", member_id: "1", is_present: true, cost_share: 83.33 },
+    { date: "2026-09-14", member_id: "2", is_present: true, cost_share: 83.33 },
+    { date: "2026-09-14", member_id: "3", is_present: true, cost_share: 83.33 },
+    { date: "2026-09-15", member_id: "1", is_present: true, cost_share: 125 },
+    { date: "2026-09-15", member_id: "2", is_present: false, cost_share: 0 },
+    { date: "2026-09-15", member_id: "3", is_present: true, cost_share: 125 },
+  ];
+
+  const dayTotalsMap: Record<string, DailyTotals> = {
+    "2026-09-14": { date: "2026-09-14", total_cost: 250, present_count: 3, is_holiday: false },
+    "2026-09-15": { date: "2026-09-15", total_cost: 250, present_count: 2, is_holiday: false },
+  };
+
+  const summary = compileWeekSummary("2026-09-14", members, attendances, dayTotalsMap);
+
+  assert.equal(summary.grandTotal, 500);
+  const rohan = summary.membersBreakdown.find((m) => m.member.id === "1");
+  const aarav = summary.membersBreakdown.find((m) => m.member.id === "2");
+  const priya = summary.membersBreakdown.find((m) => m.member.id === "3");
+
+  assert.equal(rohan?.totalOwed, 208.33);
+  assert.equal(rohan?.reimbursementToOwner, 0);
+
+  assert.equal(aarav?.totalOwed, 83.33);
+  assert.equal(aarav?.reimbursementToOwner, 83.33);
+
+  assert.equal(priya?.totalOwed, 208.33);
+  assert.equal(priya?.reimbursementToOwner, 208.33);
+});

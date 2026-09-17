@@ -1,26 +1,89 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg-app: #F5F1EA;
+  --bg-surface: #EDE7DC;
+  --bg-surface-elevated: #E5DFC0;
+  --text-main: #1C1B19;
+  --text-dim: #6F6A60;
+  --border-dim: rgba(28, 27, 25, 0.12);
+  --border-strong: rgba(28, 27, 25, 0.24);
+  --accent-amber: #E8611C;
+  --accent-amber-hover: #D1510F;
+  --accent-amber-soft: rgba(232, 97, 28, 0.12);
+  --accent-teal: #2C6E63;
+  --accent-teal-soft: rgba(44, 110, 99, 0.12);
+  --accent-red: #B23A3A;
+  --accent-red-soft: rgba(178, 58, 58, 0.12);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+.dark {
+  --bg-app: #16171A;
+  --bg-surface: #1E2024;
+  --bg-surface-elevated: #282B31;
+  --text-main: #ECE7DE;
+  --text-dim: #8E887E;
+  --border-dim: rgba(236, 231, 222, 0.12);
+  --border-strong: rgba(236, 231, 222, 0.24);
+  --accent-amber: #E8611C;
+  --accent-amber-hover: #FF7833;
+  --accent-amber-soft: rgba(232, 97, 28, 0.18);
+  --accent-teal: #368276;
+  --accent-teal-soft: rgba(54, 130, 118, 0.18);
+  --accent-red: #C54444;
+  --accent-red-soft: rgba(197, 68, 68, 0.18);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+html, body {
+  background-color: var(--bg-app);
+  color: var(--text-main);
+  min-height: 100%;
+  font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+  letter-spacing: -0.01em;
+  transition: background-color 200ms ease, color 200ms ease;
+}
+
+h1, h2, h3, h4, h5, h6, .font-heading {
+  font-family: var(--font-space), system-ui, -apple-system, sans-serif;
+  letter-spacing: -0.025em;
+}
+
+.font-num {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+
+.reveal-item {
+  opacity: 0;
+  transform: translateY(12px);
+  transition: opacity 450ms cubic-bezier(0.16, 1, 0.3, 1), transform 450ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform;
+}
+
+.reveal-item.revealed {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+input, button, select, textarea {
+  font-family: inherit;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 9999px;
 }

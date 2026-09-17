@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="112" fill="#16171A"/>
+  <circle cx="256" cy="270" r="180" fill="none" stroke="rgba(236,231,222,0.12)" stroke-width="16" stroke-dasharray="14 10"/>
+  <path d="M 120 290 A 150 150 0 0 1 392 290" fill="none" stroke="rgba(236,231,222,0.2)" stroke-width="24" stroke-linecap="round"/>
+  <path d="M 120 290 A 150 150 0 0 1 290 148" fill="none" stroke="#E8611C" stroke-width="24" stroke-linecap="round"/>
+  <circle cx="256" cy="290" r="28" fill="#ECE7DE"/>
+  <circle cx="256" cy="290" r="12" fill="#16171A"/>
+  <line x1="256" y1="290" x2="330" y2="185" stroke="#E8611C" stroke-width="10" stroke-linecap="round"/>
+  <text x="130" y="340" fill="#B23A3A" font-family="Space Grotesk, sans-serif" font-weight="700" font-size="32" text-anchor="middle">E</text>
+  <text x="382" y="340" fill="#2C6E63" font-family="Space Grotesk, sans-serif" font-weight="700" font-size="32" text-anchor="middle">F</text>
+  <text x="256" y="415" fill="#ECE7DE" font-family="Space Grotesk, sans-serif" font-weight="700" font-size="36" letter-spacing="4" text-anchor="middle">FUELFAIR</text>
+  <text x="256" y="448" fill="#E8611C" font-family="monospace" font-weight="700" font-size="22" letter-spacing="1" text-anchor="middle">₹250 / DAY</text>
+</svg>
