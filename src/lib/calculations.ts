@@ -92,38 +92,12 @@ export function aggregateWeekAttendance(
   const sundayStr = days[days.length - 1];
 
   const activeMembers = members.filter((m) => m.is_active);
-  const uniqueActiveMembers: Member[] = [];
-  const seenNames = new Set<string>();
-
-  for (const m of activeMembers) {
-    const key = m.name.trim().toLowerCase();
-    if (!seenNames.has(key)) {
-      seenNames.add(key);
-      uniqueActiveMembers.push(m);
-    }
-  }
-
-  const nameToCanonicalId: Record<string, string> = {};
-  for (const m of uniqueActiveMembers) {
-    nameToCanonicalId[m.name.trim().toLowerCase()] = m.id;
-  }
-
-  const idToCanonicalId: Record<string, string> = {};
-  for (const m of members) {
-    const key = m.name.trim().toLowerCase();
-    if (nameToCanonicalId[key]) {
-      idToCanonicalId[m.id] = nameToCanonicalId[key];
-    } else {
-      idToCanonicalId[m.id] = m.id;
-    }
-  }
 
   const attendanceLookup: Record<string, number> = {};
   for (const att of attendances) {
     if (days.includes(att.date) && att.is_present) {
-      const canonicalId = idToCanonicalId[att.member_id] || att.member_id;
       const share = Number(att.cost_share) || 0;
-      attendanceLookup[canonicalId] = (attendanceLookup[canonicalId] || 0) + share;
+      attendanceLookup[att.member_id] = (attendanceLookup[att.member_id] || 0) + share;
     }
   }
 
@@ -135,7 +109,7 @@ export function aggregateWeekAttendance(
     }
   }
 
-  const aggregatedMembers: AggregatedMemberShare[] = uniqueActiveMembers.map((member) => {
+  const aggregatedMembers: AggregatedMemberShare[] = activeMembers.map((member) => {
     const totalOwed = Number((attendanceLookup[member.id] || 0).toFixed(2));
     const reimbursementToOwner = member.is_car_owner ? 0 : totalOwed;
     return {
@@ -173,17 +147,7 @@ export function compileWeekSummary(
   const carOwner = members.find((m) => m.is_car_owner && m.is_active) || null;
 
   const activeMembers = members.filter((m) => m.is_active);
-  const uniqueActiveMembers: Member[] = [];
-  const seenNames = new Set<string>();
-  for (const m of activeMembers) {
-    const key = m.name.trim().toLowerCase();
-    if (!seenNames.has(key)) {
-      seenNames.add(key);
-      uniqueActiveMembers.push(m);
-    }
-  }
-
-  const idToMember = Object.fromEntries(uniqueActiveMembers.map((m) => [m.id, m]));
+  const idToMember = Object.fromEntries(activeMembers.map((m) => [m.id, m]));
 
   const membersBreakdown: MemberWeekBreakdown[] = agg.members.map((item) => {
     const mem = idToMember[item.memberId] || {
