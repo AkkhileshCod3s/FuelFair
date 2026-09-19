@@ -8,41 +8,39 @@ import {
   fetchAttendanceForRange,
   fetchDailyTotals,
   subscribeToRealtimeUpdates,
+  getWeekPaidStatus,
+  setWeekMemberPaid,
 } from "../../lib/store";
-import { Member, DailyAttendance, DailyTotals, WeekSummaryData } from "../../lib/types";
+import { Member, DailyAttendance, DailyTotals } from "../../lib/types";
 import {
   getTodayDateString,
-  getEffectiveWorkingDate,
   getMondayOfWeek,
   getWeekDays,
   formatWeekLabel,
-  formatDayName,
 } from "../../lib/dateUtils";
-import { compileWeekSummary } from "../../lib/calculations";
+import { aggregateWeekAttendance, AggregatedWeekResult } from "../../lib/calculations";
 import {
-  ChevronLeft,
-  ChevronRight,
-  Share2,
+  CalendarDays,
+  ChevronDown,
+  ChevronUp,
   Check,
-  Calendar,
-  Car,
+  Fuel,
   UserPlus,
 } from "lucide-react";
 
 export default function WeeklyPage() {
-  const [mondayDate, setMondayDate] = useState<string>(() =>
-    getMondayOfWeek(getEffectiveWorkingDate())
-  );
+  const currentMonday = getMondayOfWeek(getTodayDateString());
   const [members, setMembers] = useState<Member[]>([]);
   const [attendances, setAttendances] = useState<DailyAttendance[]>([]);
   const [totalsMap, setTotalsMap] = useState<Record<string, DailyTotals>>({});
-  const [copied, setCopied] = useState<boolean>(false);
+  const [isOpen, setIsOpen] = useState<boolean>(true);
+  const [paidStatus, setPaidStatus] = useState<Record<string, boolean>>({});
 
-  const loadData = useCallback(async (monday: string) => {
+  const loadData = useCallback(async () => {
     try {
-      const days = getWeekDays(monday);
+      const days = getWeekDays(currentMonday);
       const start = days[0];
-      const end = days[4];
+      const end = days[days.length - 1];
 
       const [membersList, weekAtt, totals] = await Promise.all([
         fetchMembers(),
@@ -53,316 +51,176 @@ export default function WeeklyPage() {
       setMembers(membersList);
       setAttendances(weekAtt);
       setTotalsMap(totals);
-    } catch {
-    }
-  }, []);
+      setPaidStatus(getWeekPaidStatus(currentMonday));
+    } catch {}
+  }, [currentMonday]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      void loadData(mondayDate);
+      void loadData();
     }, 0);
 
     const unsubscribe = subscribeToRealtimeUpdates(() => {
-      void loadData(mondayDate);
+      void loadData();
     });
 
     return () => {
       clearTimeout(timer);
       unsubscribe();
     };
-  }, [mondayDate, loadData]);
+  }, [loadData]);
 
-  const summary: WeekSummaryData = compileWeekSummary(
-    mondayDate,
+  const summary: AggregatedWeekResult = aggregateWeekAttendance(
+    currentMonday,
     members,
     attendances,
     totalsMap
   );
 
-  const changeWeek = (offset: number) => {
-    const d = new Date(mondayDate);
-    d.setDate(d.getDate() + offset * 7);
-    const newMonStr = d.toISOString().split("T")[0];
-    setMondayDate(newMonStr);
+  const togglePaid = (memberId: string, memberName: string) => {
+    const isCurrentlyPaid = !!(paidStatus[memberId] || paidStatus[memberName.trim().toLowerCase()]);
+    const nextState = !isCurrentlyPaid;
+    setWeekMemberPaid(currentMonday, memberId, nextState, memberName);
+    setPaidStatus((prev) => ({
+      ...prev,
+      [memberId]: nextState,
+      [memberName.trim().toLowerCase()]: nextState,
+    }));
   };
-
-  const carOwnerName = summary.carOwner ? summary.carOwner.name : "Car Owner";
-
-  const handleShareSummary = () => {
-    const lines: string[] = [
-      `FuelFair Weekly Log: ${formatWeekLabel(summary.weekStart, summary.weekEnd)}`,
-      "",
-    ];
-
-    summary.membersBreakdown.forEach((item) => {
-      if (item.member.is_car_owner) {
-        lines.push(`• ${item.member.name} (Owner): ₹${item.totalOwed.toFixed(2)} (absorbed fuel share)`);
-      } else {
-        lines.push(`• ${item.member.name}: ₹${item.totalOwed.toFixed(2)} -> Owed to ${carOwnerName}`);
-      }
-    });
-
-    lines.push("");
-    lines.push(`Total Week Fuel Spent: ₹${summary.grandTotal.toFixed(2)}`);
-
-    const text = lines.join("\n");
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
-  };
-
-  const passengerMembers = summary.membersBreakdown.filter((item) => !item.member.is_car_owner);
 
   return (
     <div className="min-h-screen flex flex-col bg-transparent">
       <Navigation />
 
-      <main className="flex-1 max-w-3xl w-full mx-auto px-4 py-5 pb-28 md:pb-12 flex flex-col gap-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)]/90 backdrop-blur-md shadow-xl">
-          <div>
-            <span className="text-xs font-heading uppercase tracking-widest text-[var(--accent-amber)] flex items-center gap-1.5">
-              <Calendar className="w-3.5 h-3.5" />
-              Weekly Summary
-            </span>
-            <h1 className="text-lg font-heading font-bold text-[var(--text-main)] mt-0.5">
-              {formatWeekLabel(summary.weekStart, summary.weekEnd)}
-            </h1>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <div className="flex items-center rounded-xl border border-[var(--border-strong)] bg-[var(--bg-app)]">
-              <button
-                type="button"
-                onClick={() => changeWeek(-1)}
-                className="p-2 hover:text-[var(--accent-amber)] text-[var(--text-dim)] transition-colors"
-                aria-label="Previous week"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setMondayDate(getMondayOfWeek(getTodayDateString()))}
-                className="px-3 py-1 text-xs font-heading font-medium border-x border-[var(--border-dim)] hover:text-[var(--text-main)] transition-colors"
-              >
+      <main className="flex-1 max-w-xl w-full mx-auto px-4 py-6 pb-28 md:pb-12 flex flex-col gap-4">
+        <div className="rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 shadow-xl flex flex-col gap-4">
+          <div className="flex items-center justify-between border-b border-[var(--border-dim)] pb-3">
+            <div className="flex items-center gap-2">
+              <CalendarDays className="w-4 h-4 text-[var(--accent-amber)]" />
+              <span className="text-xs font-heading uppercase tracking-widest text-[var(--accent-amber)]">
                 Current Week
-              </button>
-              <button
-                type="button"
-                onClick={() => changeWeek(1)}
-                className="p-2 hover:text-[var(--accent-amber)] text-[var(--text-dim)] transition-colors"
-                aria-label="Next week"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
+              </span>
             </div>
-
-            <button
-              type="button"
-              disabled={summary.membersBreakdown.length === 0}
-              onClick={handleShareSummary}
-              className="px-3.5 py-2 rounded-xl text-xs font-heading font-semibold bg-[var(--accent-amber)] text-black hover:bg-[var(--accent-amber-hover)] disabled:opacity-50 transition-colors flex items-center gap-1.5 shrink-0"
-            >
-              {copied ? <Check className="w-3.5 h-3.5" /> : <Share2 className="w-3.5 h-3.5" />}
-              {copied ? "Copied!" : "Share"}
-            </button>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="p-4 rounded-2xl border border-[var(--border-dim)] bg-[var(--bg-surface)] shadow-md">
-            <span className="text-[11px] font-heading uppercase text-[var(--text-dim)]">Week Fuel Pool</span>
-            <p className="font-num text-2xl font-bold text-[var(--text-main)] mt-1">
-              ₹{summary.grandTotal.toFixed(2)}
-            </p>
-            <span className="text-[11px] text-[var(--text-dim)]">Sum of 5 working days</span>
-          </div>
-
-          <div className="p-4 rounded-2xl border border-[var(--border-dim)] bg-[var(--bg-surface)] shadow-md">
-            <span className="text-[11px] font-heading uppercase text-[var(--text-dim)]">Car Owner</span>
-            <p className="font-heading text-lg font-bold text-[var(--text-main)] mt-1 truncate">
-              {summary.carOwner ? summary.carOwner.name : "Not designated"}
-            </p>
-            <span className="text-[11px] text-[var(--accent-teal)]">Receives fuel reimbursements</span>
-          </div>
-
-          <div className="p-4 rounded-2xl border border-[var(--border-dim)] bg-[var(--bg-surface)] shadow-md">
-            <span className="text-[11px] font-heading uppercase text-[var(--text-dim)]">Active Carpoolers</span>
-            <p className="font-num text-2xl font-bold text-[var(--text-main)] mt-1">
-              {members.filter((m) => m.is_active).length}
-            </p>
-            <span className="text-[11px] text-[var(--text-dim)]">Auto-redistributes on absence</span>
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] overflow-hidden shadow-xl">
-          <div className="p-4 border-b border-[var(--border-dim)] flex items-center justify-between">
-            <h2 className="text-xs font-heading uppercase tracking-widest text-[var(--accent-amber)]">
-              Daily Contribution Matrix (Mon – Fri)
-            </h2>
-            <span className="text-[11px] font-num text-[var(--text-dim)]">
-              Values in Indian Rupee (₹)
+            <span className="text-xs font-num font-semibold text-[var(--text-main)]">
+              {formatWeekLabel(summary.weekStart, summary.weekEnd)}
             </span>
           </div>
 
-          {summary.membersBreakdown.length === 0 ? (
-            <div className="p-8 text-center flex flex-col items-center gap-2">
-              <p className="text-xs text-[var(--text-dim)]">No carpool members added yet.</p>
-              <Link
-                href="/members"
-                className="inline-flex items-center gap-1.5 text-xs font-heading font-semibold text-[var(--accent-amber)] hover:underline"
-              >
-                <UserPlus className="w-3.5 h-3.5" />
-                Add members in Members tab
-              </Link>
+          <div className="flex items-baseline justify-between pt-1">
+            <div>
+              <p className="text-xs font-heading uppercase text-[var(--text-dim)]">
+                TOTAL WEEK FUEL SPENT
+              </p>
+              <div className="flex items-baseline gap-1 font-num text-[var(--text-main)] mt-1">
+                <span className="text-2xl font-normal text-[var(--text-dim)]">₹</span>
+                <span className="text-4xl sm:text-5xl font-extrabold tracking-tight">
+                  {summary.grandTotal.toFixed(2)}
+                </span>
+              </div>
             </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse min-w-[540px]">
-                <thead>
-                  <tr className="border-b border-[var(--border-dim)] bg-[var(--bg-surface-elevated)]/60 text-[11px] font-heading uppercase text-[var(--text-dim)]">
-                    <th className="py-2.5 px-3">Member</th>
-                    {summary.days.map((day) => (
-                      <th key={day} className="py-2.5 px-2 text-center">
-                        <div>{formatDayName(day, "short")}</div>
-                        <div className="text-[10px] opacity-70 font-num">{day.split("-")[2]}</div>
-                      </th>
-                    ))}
-                    <th className="py-2.5 px-3 text-right">Week Total</th>
-                    <th className="py-2.5 px-3 text-right">Owed to Owner</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {summary.membersBreakdown.map((item, idx) => {
-                    const isEven = idx % 2 === 0;
-                    return (
-                      <tr
-                        key={item.member.id}
-                        className={`border-b border-[var(--border-dim)] text-xs transition-colors ${
-                          isEven ? "bg-[var(--bg-surface)]" : "bg-[var(--bg-surface-elevated)]/20"
-                        } hover:bg-[var(--bg-surface-elevated)]/40`}
-                      >
-                        <td className="py-3 px-3 font-heading font-medium">
+
+            <div className="w-10 h-10 rounded-full border border-[var(--border-strong)] bg-[var(--bg-app)] flex items-center justify-center text-[var(--accent-amber)]">
+              <Fuel className="w-5 h-5" />
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setIsOpen(!isOpen)}
+            className="w-full mt-2 py-2.5 px-3.5 rounded-xl border border-[var(--border-dim)] bg-[var(--bg-surface-elevated)]/60 hover:border-[var(--accent-amber)] text-xs font-heading font-semibold text-[var(--text-main)] flex items-center justify-between transition-colors"
+          >
+            <span>Divided Member Shares ({summary.members.length})</span>
+            {isOpen ? (
+              <ChevronUp className="w-4 h-4 text-[var(--accent-amber)]" />
+            ) : (
+              <ChevronDown className="w-4 h-4 text-[var(--text-dim)]" />
+            )}
+          </button>
+
+          {isOpen && (
+            <div className="flex flex-col gap-2.5 pt-1">
+              {summary.members.length === 0 ? (
+                <div className="p-6 text-center text-xs text-[var(--text-dim)] border border-dashed border-[var(--border-dim)] rounded-xl flex flex-col items-center gap-2">
+                  <span>No active members added yet</span>
+                  <Link
+                    href="/members"
+                    className="text-[var(--accent-amber)] font-heading font-semibold hover:underline flex items-center gap-1"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    Add members
+                  </Link>
+                </div>
+              ) : (
+                summary.members.map((item) => {
+                  const isPaid = !!(
+                    paidStatus[item.memberId] ||
+                    paidStatus[item.memberName.trim().toLowerCase()]
+                  );
+                  const amount = item.totalOwed;
+
+                  return (
+                    <div
+                      key={item.memberId}
+                      className={`p-3.5 rounded-xl border transition-all flex items-center justify-between gap-3 ${
+                        isPaid
+                          ? "border-[var(--accent-teal)]/40 bg-[var(--bg-app)]"
+                          : "border-[var(--border-dim)] bg-[var(--bg-surface-elevated)]/30"
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div
+                          className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-heading font-bold shrink-0 border ${
+                            isPaid
+                              ? "bg-[var(--accent-teal-soft)] border-[var(--accent-teal)] text-[var(--accent-teal)]"
+                              : "bg-[var(--bg-surface-elevated)] border-[var(--border-strong)] text-[var(--text-main)]"
+                          }`}
+                        >
+                          {item.memberName.charAt(0).toUpperCase()}
+                        </div>
+                        <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <span className="text-[var(--text-main)]">{item.member.name}</span>
-                            {item.member.is_car_owner && (
+                            <span className="font-heading font-semibold text-sm text-[var(--text-main)] truncate">
+                              {item.memberName}
+                            </span>
+                            {item.isCarOwner && (
                               <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-[var(--accent-amber-soft)] text-[var(--accent-amber)] border border-[var(--accent-amber)]/20">
                                 Owner
                               </span>
                             )}
                           </div>
-                        </td>
+                          <span className="text-xs font-num font-bold text-[var(--accent-amber)]">
+                            ₹{amount.toFixed(2)}
+                          </span>
+                        </div>
+                      </div>
 
-                        {summary.days.map((day) => {
-                          const cost = item.dailyShares[day];
-                          const dayTotal = summary.dayTotals[day];
-                          const isHol = dayTotal?.is_holiday;
-
-                          return (
-                            <td key={day} className="py-3 px-2 text-center font-num">
-                              {isHol ? (
-                                <span className="text-[10px] text-[var(--text-dim)] opacity-60">
-                                  Holiday
-                                </span>
-                              ) : cost > 0 ? (
-                                <span className="text-[var(--accent-teal)] font-semibold">
-                                  ₹{cost.toFixed(1)}
-                                </span>
-                              ) : (
-                                <span className="text-[var(--text-dim)] opacity-40">—</span>
-                              )}
-                            </td>
-                          );
-                        })}
-
-                        <td className="py-3 px-3 text-right font-num font-bold text-sm text-[var(--text-main)]">
-                          ₹{item.totalOwed.toFixed(2)}
-                        </td>
-
-                        <td className="py-3 px-3 text-right font-num font-bold text-sm">
-                          {item.member.is_car_owner ? (
-                            <span className="text-[var(--text-dim)] text-xs font-normal">
-                              Self (absorbed)
-                            </span>
-                          ) : item.reimbursementToOwner > 0 ? (
-                            <span className="text-[var(--accent-amber)]">
-                              ₹{item.reimbursementToOwner.toFixed(2)}
-                            </span>
-                          ) : (
-                            <span className="text-[var(--text-dim)] font-normal text-xs">
-                              ₹0.00
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-                <tfoot>
-                  <tr className="bg-[var(--bg-surface-elevated)]/80 font-heading font-bold text-xs border-t-2 border-[var(--border-strong)]">
-                    <td className="py-3 px-3 uppercase tracking-wider text-[var(--text-main)]">
-                      Day Cost Total
-                    </td>
-                    {summary.days.map((day) => {
-                      const total = summary.dayTotals[day];
-                      return (
-                        <td key={day} className="py-3 px-2 text-center font-num text-[var(--text-main)]">
-                          {total?.is_holiday ? (
-                            <span className="text-[10px] text-[var(--text-dim)]">₹0</span>
-                          ) : (
-                            `₹${total?.total_cost ?? 0}`
-                          )}
-                        </td>
-                      );
-                    })}
-                    <td className="py-3 px-3 text-right font-num text-sm text-[var(--accent-amber)]">
-                      ₹{summary.grandTotal.toFixed(2)}
-                    </td>
-                    <td className="py-3 px-3 text-right font-num text-sm text-[var(--accent-amber)]">
-                      ₹
-                      {summary.membersBreakdown
-                        .reduce((sum, m) => sum + m.reimbursementToOwner, 0)
-                        .toFixed(2)}
-                    </td>
-                  </tr>
-                </tfoot>
-              </table>
+                      <button
+                        type="button"
+                        onClick={() => togglePaid(item.memberId, item.memberName)}
+                        className={`px-3 py-1.5 rounded-xl border text-xs font-heading font-medium flex items-center gap-1.5 transition-colors shrink-0 ${
+                          isPaid
+                            ? "border-[var(--accent-teal)] bg-[var(--accent-teal-soft)] text-[var(--accent-teal)] font-semibold"
+                            : "border-[var(--border-dim)] bg-[var(--bg-app)] text-[var(--text-dim)] hover:border-[var(--border-strong)] hover:text-[var(--text-main)]"
+                        }`}
+                      >
+                        <div
+                          className={`w-4 h-4 rounded-md flex items-center justify-center border transition-colors ${
+                            isPaid
+                              ? "border-[var(--accent-teal)] bg-[var(--accent-teal)] text-black"
+                              : "border-[var(--text-dim)]/40 bg-transparent"
+                          }`}
+                        >
+                          {isPaid && <Check className="w-3 h-3 stroke-[3]" />}
+                        </div>
+                        <span>{isPaid ? "Paid" : "Mark Paid"}</span>
+                      </button>
+                    </div>
+                  );
+                })
+              )}
             </div>
           )}
         </div>
-
-        {passengerMembers.length > 0 && (
-          <div className="p-4 rounded-2xl border border-[var(--border-dim)] bg-[var(--bg-surface)] flex flex-col gap-3 shadow-md">
-            <h3 className="text-xs font-heading uppercase tracking-widest text-[var(--accent-amber)] flex items-center gap-1.5">
-              <Car className="w-3.5 h-3.5" />
-              Settlement Ledger for {carOwnerName}
-            </h3>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {passengerMembers.map((item) => (
-                <div
-                  key={item.member.id}
-                  className="p-3.5 rounded-xl border border-[var(--border-dim)] bg-[var(--bg-app)] flex items-center justify-between"
-                >
-                  <div>
-                    <p className="font-heading font-semibold text-sm text-[var(--text-main)]">
-                      {item.member.name}
-                    </p>
-                    <p className="text-[11px] text-[var(--text-dim)]">
-                      Reimbursement for week
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <span className="font-num text-base font-bold text-[var(--accent-amber)]">
-                      ₹{item.reimbursementToOwner.toFixed(2)}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
       </main>
     </div>
   );

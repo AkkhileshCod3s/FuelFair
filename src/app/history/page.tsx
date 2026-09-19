@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
+import { useEffect, useState, useCallback } from "react";
 import { Navigation } from "../../components/Navigation";
 import {
   fetchMembers,
   fetchAttendanceForRange,
   fetchDailyTotals,
+  subscribeToRealtimeUpdates,
+  getWeekPaidStatus,
 } from "../../lib/store";
-import { WeekSummaryData } from "../../lib/types";
 import {
   getTodayDateString,
   getMondayOfWeek,
@@ -17,200 +17,234 @@ import {
   parseDateString,
   toDateString,
 } from "../../lib/dateUtils";
-import { compileWeekSummary } from "../../lib/calculations";
+import { aggregateWeekAttendance, AggregatedWeekResult } from "../../lib/calculations";
 import {
   History as HistoryIcon,
   ChevronDown,
   ChevronUp,
-  ArrowRight,
+  Check,
   Fuel,
+  Calendar,
 } from "lucide-react";
 
+interface PastWeekItem {
+  summary: AggregatedWeekResult;
+  paidStatus: Record<string, boolean>;
+}
+
 export default function HistoryPage() {
-  const [weeksHistory, setWeeksHistory] = useState<WeekSummaryData[]>([]);
-  const [expandedWeek, setExpandedWeek] = useState<string | null>(null);
+  const currentMonday = getMondayOfWeek(getTodayDateString());
+  const [pastWeeks, setPastWeeks] = useState<PastWeekItem[]>([]);
+  const [expandedWeeks, setExpandedWeeks] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState<boolean>(true);
 
-  useEffect(() => {
-    let isMounted = true;
-    async function loadAllHistory() {
-      try {
-        const membersList = await fetchMembers();
-        const currentMonday = getMondayOfWeek(getTodayDateString());
-        const mondays: string[] = [];
+  const loadData = useCallback(async () => {
+    try {
+      const pastMondays: string[] = [];
+      for (let i = 1; i <= 12; i++) {
+        const d = parseDateString(currentMonday);
+        d.setDate(d.getDate() - i * 7);
+        pastMondays.push(toDateString(d));
+      }
 
-        for (let i = 0; i < 8; i++) {
-          const d = parseDateString(currentMonday);
-          d.setDate(d.getDate() - i * 7);
-          mondays.push(toDateString(d));
-        }
+      const earliest = pastMondays[pastMondays.length - 1];
+      const latestDays = getWeekDays(pastMondays[0]);
+      const latest = latestDays[latestDays.length - 1];
 
-        const earliest = getWeekDays(mondays[mondays.length - 1])[0];
-        const latest = getWeekDays(mondays[0])[4];
+      const [membersList, allAttendances, allTotals] = await Promise.all([
+        fetchMembers(),
+        fetchAttendanceForRange(earliest, latest),
+        fetchDailyTotals(),
+      ]);
 
-        const [attendances, totals] = await Promise.all([
-          fetchAttendanceForRange(earliest, latest),
-          fetchDailyTotals(),
-        ]);
+      const items: PastWeekItem[] = [];
+      for (const mon of pastMondays) {
+        const agg = aggregateWeekAttendance(mon, membersList, allAttendances, allTotals);
+        const hasAttendance = allAttendances.some((a) => agg.days.includes(a.date));
+        const hasTotals = agg.days.some((d) => allTotals[d]);
 
-        const compiled: WeekSummaryData[] = mondays.map((mon) =>
-          compileWeekSummary(mon, membersList, attendances, totals)
-        );
-
-        if (isMounted) {
-          setWeeksHistory(compiled);
-        }
-      } catch {
-      } finally {
-        if (isMounted) {
-          setLoading(false);
+        if (hasAttendance || hasTotals || agg.grandTotal > 0) {
+          items.push({
+            summary: agg,
+            paidStatus: getWeekPaidStatus(mon),
+          });
         }
       }
-    }
 
+      setPastWeeks(items);
+    } catch {
+    } finally {
+      setLoading(false);
+    }
+  }, [currentMonday]);
+
+  useEffect(() => {
     const timer = setTimeout(() => {
-      void loadAllHistory();
+      void loadData();
     }, 0);
 
-    return () => {
-      isMounted = false;
-      clearTimeout(timer);
-    };
-  }, []);
+    const unsubscribe = subscribeToRealtimeUpdates(() => {
+      void loadData();
+    });
 
-  const toggleExpand = (weekStart: string) => {
-    setExpandedWeek((prev) => (prev === weekStart ? null : weekStart));
+    return () => {
+      clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [loadData]);
+
+  const toggleWeek = (weekStart: string) => {
+    setExpandedWeeks((prev) => ({
+      ...prev,
+      [weekStart]: !prev[weekStart],
+    }));
   };
 
   return (
     <div className="min-h-screen flex flex-col bg-transparent">
       <Navigation />
 
-      <main className="flex-1 max-w-3xl w-full mx-auto px-4 py-5 pb-28 md:pb-12 flex flex-col gap-5">
-        <div className="flex items-center justify-between p-4 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)]/90 backdrop-blur-md shadow-xl">
-          <div>
-            <span className="text-xs font-heading uppercase tracking-widest text-[var(--accent-amber)] flex items-center gap-1.5">
-              <HistoryIcon className="w-3.5 h-3.5" />
-              Carpool Archives
-            </span>
-            <h1 className="text-lg font-heading font-bold text-[var(--text-main)] mt-0.5">
-              Past Weeks History
-            </h1>
+      <main className="flex-1 max-w-xl w-full mx-auto px-4 py-6 pb-28 md:pb-12 flex flex-col gap-4">
+        <div className="p-4 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-xl flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-app)] flex items-center justify-center text-[var(--accent-amber)] shrink-0">
+              <HistoryIcon className="w-4 h-4" />
+            </div>
+            <div>
+              <span className="text-[10px] font-heading uppercase tracking-widest text-[var(--accent-amber)] block">
+                Archives
+              </span>
+              <h1 className="text-base font-heading font-bold text-[var(--text-main)]">
+                Past Weeks History
+              </h1>
+            </div>
           </div>
-          <div className="text-right">
-            <span className="text-[11px] font-heading uppercase text-[var(--text-dim)]">Archived Logs</span>
-            <p className="font-num text-sm font-bold text-[var(--text-main)]">8 Weeks</p>
-          </div>
+
+          <span className="text-xs font-heading font-medium px-2.5 py-1 rounded-full border border-[var(--border-dim)] bg-[var(--bg-app)] text-[var(--text-dim)]">
+            {pastWeeks.length} {pastWeeks.length === 1 ? "Week" : "Weeks"}
+          </span>
         </div>
 
         {loading ? (
           <div className="p-8 rounded-2xl border border-[var(--border-dim)] bg-[var(--bg-surface)] text-center text-xs text-[var(--text-dim)]">
-            Loading past logs...
+            Loading archived weeks...
+          </div>
+        ) : pastWeeks.length === 0 ? (
+          <div className="p-8 rounded-2xl border border-[var(--border-dim)] bg-[var(--bg-surface)] text-center flex flex-col items-center gap-2.5 shadow-md">
+            <div className="w-10 h-10 rounded-full border border-[var(--border-dim)] bg-[var(--bg-app)] flex items-center justify-center text-[var(--text-dim)]">
+              <Calendar className="w-5 h-5" />
+            </div>
+            <h3 className="font-heading font-semibold text-sm text-[var(--text-main)]">
+              No Completed Past Weeks
+            </h3>
+            <p className="text-xs text-[var(--text-dim)] max-w-xs">
+              Completed weeks automatically archive here once the week rolls over after Sunday midnight.
+            </p>
           </div>
         ) : (
           <div className="flex flex-col gap-3">
-            {weeksHistory.map((week, idx) => {
-              const isExpanded = expandedWeek === week.weekStart;
-              const holidaysCount = week.days.filter((d) => week.dayTotals[d]?.is_holiday).length;
-              const travelDaysCount = week.days.filter(
-                (d) => week.dayTotals[d] && !week.dayTotals[d].is_holiday
-              ).length;
+            {pastWeeks.map(({ summary, paidStatus }) => {
+              const isExpanded = !!expandedWeeks[summary.weekStart];
 
               return (
                 <div
-                  key={week.weekStart}
-                  className="rounded-2xl border border-[var(--border-dim)] bg-[var(--bg-surface)] overflow-hidden transition-all hover:border-[var(--border-strong)] shadow-md"
+                  key={summary.weekStart}
+                  className="rounded-2xl border border-[var(--border-dim)] bg-[var(--bg-surface)] overflow-hidden transition-all shadow-md hover:border-[var(--border-strong)]"
                 >
-                  <div
-                    onClick={() => toggleExpand(week.weekStart)}
-                    className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer select-none"
+                  <button
+                    type="button"
+                    onClick={() => toggleWeek(summary.weekStart)}
+                    className="w-full p-4 flex items-center justify-between gap-3 text-left transition-colors hover:bg-[var(--bg-surface-elevated)]/30"
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-app)] flex items-center justify-center text-[var(--accent-amber)] shrink-0">
-                        <Fuel className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h2 className="font-heading font-bold text-sm text-[var(--text-main)]">
-                            {formatWeekLabel(week.weekStart, week.weekEnd)}
-                          </h2>
-                          {idx === 0 && (
-                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-[var(--accent-teal-soft)] text-[var(--accent-teal)] border border-[var(--accent-teal)]/20">
-                              Current
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs text-[var(--text-dim)] mt-0.5">
-                          {travelDaysCount} travel {travelDaysCount === 1 ? "day" : "days"} •{" "}
-                          {holidaysCount} {holidaysCount === 1 ? "holiday" : "holidays"}
-                        </p>
-                      </div>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Calendar className="w-4 h-4 text-[var(--accent-amber)] shrink-0" />
+                      <span className="font-heading font-semibold text-sm text-[var(--text-main)] truncate">
+                        {formatWeekLabel(summary.weekStart, summary.weekEnd)}
+                      </span>
                     </div>
 
-                    <div className="flex items-center justify-between sm:justify-end gap-4 border-t sm:border-t-0 pt-2 sm:pt-0 border-[var(--border-dim)]">
-                      <div className="text-left sm:text-right">
-                        <span className="text-[10px] uppercase font-heading text-[var(--text-dim)]">
-                          Week Total
-                        </span>
-                        <p className="font-num text-base font-bold text-[var(--text-main)]">
-                          ₹{week.grandTotal.toFixed(2)}
-                        </p>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-heading text-[var(--text-dim)] hidden sm:inline">
-                          {isExpanded ? "Collapse" : "Breakdown"}
-                        </span>
+                    <div className="flex items-center gap-3 shrink-0">
+                      <span className="font-num text-sm font-bold text-[var(--accent-amber)]">
+                        ₹{summary.grandTotal.toFixed(2)}
+                      </span>
+                      <div className="w-6 h-6 rounded-lg border border-[var(--border-dim)] bg-[var(--bg-app)] flex items-center justify-center text-[var(--text-dim)]">
                         {isExpanded ? (
-                          <ChevronUp className="w-4 h-4 text-[var(--text-dim)]" />
+                          <ChevronUp className="w-3.5 h-3.5" />
                         ) : (
-                          <ChevronDown className="w-4 h-4 text-[var(--text-dim)]" />
+                          <ChevronDown className="w-3.5 h-3.5" />
                         )}
                       </div>
                     </div>
-                  </div>
+                  </button>
 
                   {isExpanded && (
-                    <div className="border-t border-[var(--border-dim)] p-4 bg-[var(--bg-app)]/50 flex flex-col gap-3">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {week.membersBreakdown.map((item) => (
-                          <div
-                            key={item.member.id}
-                            className="p-3 rounded-xl border border-[var(--border-dim)] bg-[var(--bg-surface)] flex items-center justify-between text-xs"
-                          >
-                            <div className="flex items-center gap-1.5">
-                              <span className="font-heading font-medium text-[var(--text-main)]">
-                                {item.member.name}
-                              </span>
-                              {item.member.is_car_owner && (
-                                <span className="text-[9px] font-bold uppercase px-1 rounded bg-[var(--accent-amber-soft)] text-[var(--accent-amber)] border border-[var(--accent-amber)]/20">
-                                  Owner
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-right">
-                              {item.member.is_car_owner ? (
-                                <span className="font-num text-[var(--text-dim)]">
-                                  ₹{item.totalOwed.toFixed(2)} absorbed
-                                </span>
-                              ) : (
-                                <span className="font-num font-bold text-[var(--accent-amber)]">
-                                  ₹{item.reimbursementToOwner.toFixed(2)} owed
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        ))}
+                    <div className="border-t border-[var(--border-dim)] p-4 bg-[var(--bg-app)]/40 flex flex-col gap-3">
+                      <div className="flex items-center justify-between p-3 rounded-xl border border-[var(--border-dim)] bg-[var(--bg-surface)]">
+                        <div className="flex items-center gap-2">
+                          <Fuel className="w-4 h-4 text-[var(--accent-amber)]" />
+                          <span className="text-xs font-heading uppercase text-[var(--text-dim)]">
+                            TOTAL WEEK FUEL SPENT
+                          </span>
+                        </div>
+                        <span className="font-num font-extrabold text-base text-[var(--text-main)]">
+                          ₹{summary.grandTotal.toFixed(2)}
+                        </span>
                       </div>
 
-                      <div className="flex justify-end pt-1">
-                        <Link
-                          href="/weekly"
-                          className="inline-flex items-center gap-1 text-xs font-heading font-semibold text-[var(--accent-amber)] hover:underline"
-                        >
-                          Open in Weekly Matrix
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </Link>
+                      <div className="flex flex-col gap-2">
+                        {summary.members.length === 0 ? (
+                          <p className="text-xs text-[var(--text-dim)] text-center py-2">
+                            No member attendance recorded for this week.
+                          </p>
+                        ) : (
+                          summary.members.map((member) => {
+                            const isPaid = !!(
+                              paidStatus[member.memberId] ||
+                              paidStatus[member.memberName.trim().toLowerCase()]
+                            );
+
+                            return (
+                              <div
+                                key={member.memberId}
+                                className="p-3 rounded-xl border border-[var(--border-dim)] bg-[var(--bg-surface)] flex items-center justify-between gap-3 text-xs"
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <div className="w-7 h-7 rounded-full bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)] flex items-center justify-center font-heading font-bold text-xs shrink-0 text-[var(--text-main)]">
+                                    {member.memberName.charAt(0).toUpperCase()}
+                                  </div>
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="font-heading font-semibold text-sm text-[var(--text-main)] truncate">
+                                        {member.memberName}
+                                      </span>
+                                      {member.isCarOwner && (
+                                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-[var(--accent-amber-soft)] text-[var(--accent-amber)] border border-[var(--accent-amber)]/20">
+                                          Owner
+                                        </span>
+                                      )}
+                                    </div>
+                                    <span className="font-num text-xs font-bold text-[var(--accent-amber)]">
+                                      ₹{member.totalOwed.toFixed(2)}
+                                    </span>
+                                  </div>
+                                </div>
+
+                                <div>
+                                  {isPaid ? (
+                                    <span className="px-2.5 py-1 rounded-xl text-xs font-heading font-semibold bg-[var(--accent-teal-soft)] text-[var(--accent-teal)] border border-[var(--accent-teal)]/30 flex items-center gap-1">
+                                      <Check className="w-3 h-3 stroke-[3]" />
+                                      Paid
+                                    </span>
+                                  ) : (
+                                    <span className="px-2.5 py-1 rounded-xl text-xs font-heading font-medium bg-[var(--bg-app)] text-[var(--text-dim)] border border-[var(--border-dim)]">
+                                      Not Paid
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })
+                        )}
                       </div>
                     </div>
                   )}

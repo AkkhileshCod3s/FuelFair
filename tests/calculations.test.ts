@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   calculateDaySplit,
   compileWeekSummary,
+  aggregateWeekAttendance,
   calculateFuelExpense,
   DEFAULT_FUEL_COST,
 } from "../src/lib/calculations";
@@ -121,6 +122,8 @@ test("Weekly compilation correctly sums shares and computes owedToOwner", () => 
   const summary = compileWeekSummary("2026-09-14", members, attendances, dayTotalsMap);
 
   assert.equal(summary.grandTotal, 500);
+  assert.equal(summary.days.length, 7);
+  assert.equal(summary.weekEnd, "2026-09-20");
   const rohan = summary.membersBreakdown.find((m) => m.member.id === "1");
   const aarav = summary.membersBreakdown.find((m) => m.member.id === "2");
   const priya = summary.membersBreakdown.find((m) => m.member.id === "3");
@@ -133,4 +136,55 @@ test("Weekly compilation correctly sums shares and computes owedToOwner", () => 
 
   assert.equal(priya?.totalOwed, 208.33);
   assert.equal(priya?.reimbursementToOwner, 208.33);
+});
+
+test("aggregateWeekAttendance sums multi-day shares into single row per member (e.g. 40 + 40 + 50 + 50 = 180)", () => {
+  const testMembers: Member[] = [
+    { id: "m1", name: "Akhilesh", is_car_owner: true, is_active: true },
+    { id: "m2", name: "Lovish", is_car_owner: false, is_active: true },
+  ];
+
+  const attendances: DailyAttendance[] = [
+    { date: "2026-09-14", member_id: "m1", is_present: true, cost_share: 40 },
+    { date: "2026-09-14", member_id: "m2", is_present: true, cost_share: 40 },
+    { date: "2026-09-15", member_id: "m1", is_present: true, cost_share: 40 },
+    { date: "2026-09-15", member_id: "m2", is_present: true, cost_share: 40 },
+    { date: "2026-09-16", member_id: "m1", is_present: true, cost_share: 50 },
+    { date: "2026-09-16", member_id: "m2", is_present: true, cost_share: 50 },
+    { date: "2026-09-17", member_id: "m1", is_present: true, cost_share: 50 },
+    { date: "2026-09-17", member_id: "m2", is_present: true, cost_share: 50 },
+    { date: "2026-09-18", member_id: "m1", is_present: false, cost_share: 0 },
+    { date: "2026-09-18", member_id: "m2", is_present: false, cost_share: 0 },
+  ];
+
+  const result = aggregateWeekAttendance("2026-09-14", testMembers, attendances);
+
+  assert.equal(result.members.length, 2);
+  const akhilesh = result.members.find((m) => m.memberName === "Akhilesh");
+  const lovish = result.members.find((m) => m.memberName === "Lovish");
+
+  assert.equal(akhilesh?.totalOwed, 180);
+  assert.equal(lovish?.totalOwed, 180);
+  assert.equal(result.grandTotal, 360);
+});
+
+test("aggregateWeekAttendance deduplicates duplicate members and maps duplicate attendance IDs", () => {
+  const testMembers: Member[] = [
+    { id: "m1_old", name: "Akhilesh", is_car_owner: false, is_active: false },
+    { id: "m1_new", name: "Akhilesh", is_car_owner: false, is_active: true },
+    { id: "m2", name: "Milap", is_car_owner: true, is_active: true },
+  ];
+
+  const attendances: DailyAttendance[] = [
+    { date: "2026-09-14", member_id: "m1_old", is_present: true, cost_share: 60 },
+    { date: "2026-09-15", member_id: "m1_new", is_present: true, cost_share: 60 },
+    { date: "2026-09-14", member_id: "m2", is_present: true, cost_share: 60 },
+    { date: "2026-09-15", member_id: "m2", is_present: true, cost_share: 60 },
+  ];
+
+  const result = aggregateWeekAttendance("2026-09-14", testMembers, attendances);
+
+  assert.equal(result.members.length, 2);
+  const akhilesh = result.members.find((m) => m.memberName === "Akhilesh");
+  assert.equal(akhilesh?.totalOwed, 120);
 });

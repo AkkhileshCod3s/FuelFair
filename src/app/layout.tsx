@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Space_Grotesk, Inter } from "next/font/google";
 import "./globals.css";
+import { InteractiveDotField } from "../components/InteractiveDotField";
 
 const spaceGrotesk = Space_Grotesk({
   variable: "--font-space",
@@ -54,7 +55,7 @@ export default function RootLayout({
         <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
       </head>
       <body className="min-h-full flex flex-col bg-[var(--bg-app)] text-[var(--text-main)] selection:bg-[var(--accent-amber)] selection:text-black relative">
-        <div className="dot-field-bg" />
+        <InteractiveDotField />
         <div className="relative z-10 min-h-full flex flex-col flex-1">
           {children}
         </div>

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Gauge, TableProperties, History as HistoryIcon, Users, Cloud, Wifi } from "lucide-react";
+import { Gauge, CalendarDays, History as HistoryIcon, Users, Cloud, Wifi } from "lucide-react";
 import { isSupabaseConfigured } from "../lib/supabase";
 import TrueFocus from "./TrueFocus";
 
@@ -12,7 +12,7 @@ export function Navigation() {
 
   const navItems = [
     { label: "Today", href: "/", icon: Gauge },
-    { label: "Weekly", href: "/weekly", icon: TableProperties },
+    { label: "Weekly", href: "/weekly", icon: CalendarDays },
     { label: "History", href: "/history", icon: HistoryIcon },
     { label: "Members", href: "/members", icon: Users },
   ];

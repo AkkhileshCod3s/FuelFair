@@ -14,6 +14,105 @@ const LOCAL_STORAGE_MEMBERS_KEY = "fuelfair_members_v2";
 const LOCAL_STORAGE_ATTENDANCE_KEY = "fuelfair_attendance_v2";
 const LOCAL_STORAGE_TOTALS_KEY = "fuelfair_totals_v2";
 const LOCAL_STORAGE_FUEL_PARAMS_KEY = "fuelfair_fuel_params";
+const LOCAL_STORAGE_DAILY_FUEL_KEY = "fuelfair_daily_fuel_v1";
+const LOCAL_STORAGE_WEEK_PAID_KEY = "fuelfair_week_paid_v1";
+
+export function getDailyFuelParams(date: string): {
+  distance_km: number;
+  mileage_kmpl: number;
+  petrol_price: number;
+} | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(LOCAL_STORAGE_DAILY_FUEL_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw);
+    return map[date] || null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveDailyFuelParams(
+  date: string,
+  params: {
+    distance_km: number;
+    mileage_kmpl: number;
+    petrol_price: number;
+  }
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    const raw = localStorage.getItem(LOCAL_STORAGE_DAILY_FUEL_KEY);
+    const map = raw ? JSON.parse(raw) : {};
+    map[date] = params;
+    localStorage.setItem(LOCAL_STORAGE_DAILY_FUEL_KEY, JSON.stringify(map));
+  } catch {}
+}
+
+export function getWeekPaidStatus(weekStart: string): Record<string, boolean> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = localStorage.getItem(LOCAL_STORAGE_WEEK_PAID_KEY);
+    if (!raw) return {};
+    const map = JSON.parse(raw);
+    return map[weekStart] || {};
+  } catch {
+    return {};
+  }
+}
+
+export async function fetchWeekPaidStatus(weekStart: string): Promise<Record<string, boolean>> {
+  const local = getWeekPaidStatus(weekStart);
+  if (isSupabaseConfigured() && supabase) {
+    try {
+      const { data, error } = await supabase
+        .from("weekly_payments")
+        .select("*")
+        .eq("week_start", weekStart);
+      if (!error && data && data.length > 0) {
+        const merged = { ...local };
+        for (const row of data) {
+          merged[row.member_id] = row.is_paid;
+        }
+        if (typeof window !== "undefined") {
+          const raw = localStorage.getItem(LOCAL_STORAGE_WEEK_PAID_KEY);
+          const map = raw ? JSON.parse(raw) : {};
+          map[weekStart] = merged;
+          localStorage.setItem(LOCAL_STORAGE_WEEK_PAID_KEY, JSON.stringify(map));
+        }
+        return merged;
+      }
+    } catch {}
+  }
+  return local;
+}
+
+export function setWeekMemberPaid(weekStart: string, memberId: string, paid: boolean, memberName?: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const raw = localStorage.getItem(LOCAL_STORAGE_WEEK_PAID_KEY);
+    const map = raw ? JSON.parse(raw) : {};
+    if (!map[weekStart]) map[weekStart] = {};
+    map[weekStart][memberId] = paid;
+    if (memberName) {
+      map[weekStart][memberName.trim().toLowerCase()] = paid;
+    }
+    localStorage.setItem(LOCAL_STORAGE_WEEK_PAID_KEY, JSON.stringify(map));
+    broadcastLocalUpdate();
+  } catch {}
+
+  if (isSupabaseConfigured() && supabase) {
+    supabase
+      .from("weekly_payments")
+      .upsert({
+        week_start: weekStart,
+        member_id: memberId,
+        is_paid: paid,
+      })
+      .then(() => {}, () => {});
+  }
+}
 
 export function getSavedFuelParams(): {
   distance_km: number;
@@ -149,6 +248,7 @@ export async function fetchAttendanceForRange(
 }
 
 export async function fetchDailyTotals(dates?: string[]): Promise<Record<string, DailyTotals>> {
+  let map: Record<string, DailyTotals> = {};
   if (isSupabaseConfigured() && supabase) {
     let query = supabase.from("daily_totals").select("*");
     if (dates && dates.length > 0) {
@@ -156,22 +256,47 @@ export async function fetchDailyTotals(dates?: string[]): Promise<Record<string,
     }
     const { data, error } = await query;
     if (!error && data) {
-      const map: Record<string, DailyTotals> = {};
       for (const item of data) {
         map[item.date] = item as DailyTotals;
       }
-      return map;
+    }
+  } else {
+    const local = getLocalTotals();
+    if (dates && dates.length > 0) {
+      for (const d of dates) {
+        if (local[d]) map[d] = local[d];
+      }
+    } else {
+      map = { ...local };
     }
   }
-  const local = getLocalTotals();
-  if (dates && dates.length > 0) {
-    const filtered: Record<string, DailyTotals> = {};
-    for (const d of dates) {
-      if (local[d]) filtered[d] = local[d];
+
+  const targetDates = dates && dates.length > 0 ? dates : Object.keys(map);
+  for (const d of targetDates) {
+    const fuel = getDailyFuelParams(d);
+    if (fuel) {
+      if (!map[d]) {
+        map[d] = {
+          date: d,
+          total_cost: 0,
+          present_count: 0,
+          is_holiday: false,
+          distance_km: fuel.distance_km,
+          mileage_kmpl: fuel.mileage_kmpl,
+          petrol_price: fuel.petrol_price,
+        };
+      } else {
+        map[d] = {
+          ...map[d],
+          distance_km: fuel.distance_km,
+          mileage_kmpl: fuel.mileage_kmpl,
+          petrol_price: fuel.petrol_price,
+        };
+      }
     }
-    return filtered;
   }
-  return local;
+
+  return map;
 }
 
 export async function saveAttendance(
@@ -188,6 +313,14 @@ export async function saveAttendance(
   const customCost =
     fuelParams?.total_cost !== undefined ? fuelParams.total_cost : DEFAULT_FUEL_COST;
   const split = calculateDaySplit(date, members, attendanceState, customCost);
+
+  if (fuelParams) {
+    saveDailyFuelParams(date, {
+      distance_km: fuelParams.distance_km,
+      mileage_kmpl: fuelParams.mileage_kmpl,
+      petrol_price: fuelParams.petrol_price,
+    });
+  }
 
   if (isSupabaseConfigured() && supabase) {
     const rows = Object.entries(split.attendanceMap).map(([memberId, info]) => ({
@@ -206,9 +339,6 @@ export async function saveAttendance(
       total_cost: split.total_cost,
       present_count: split.present_count,
       is_holiday: split.is_holiday,
-      distance_km: fuelParams?.distance_km ?? DEFAULT_DISTANCE_KM,
-      mileage_kmpl: fuelParams?.mileage_kmpl ?? DEFAULT_MILEAGE_KMPL,
-      petrol_price: fuelParams?.petrol_price ?? DEFAULT_PETROL_PRICE,
     });
     return;
   }

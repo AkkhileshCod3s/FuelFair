@@ -14,21 +14,12 @@ export function getTodayDateString(): string {
   return toDateString(new Date());
 }
 
-export function isWeekday(dateStr: string): boolean {
-  const date = parseDateString(dateStr);
-  const day = date.getDay();
-  return day >= 1 && day <= 5;
+export function isWeekday(): boolean {
+  return true;
 }
 
 export function getEffectiveWorkingDate(dateStr?: string): string {
-  const base = dateStr ? parseDateString(dateStr) : new Date();
-  const day = base.getDay();
-  if (day === 0) {
-    base.setDate(base.getDate() - 2);
-  } else if (day === 6) {
-    base.setDate(base.getDate() - 1);
-  }
-  return toDateString(base);
+  return dateStr ? toDateString(parseDateString(dateStr)) : getTodayDateString();
 }
 
 export function getMondayOfWeek(dateStr: string): string {
@@ -42,7 +33,7 @@ export function getMondayOfWeek(dateStr: string): string {
 export function getWeekDays(mondayStr: string): string[] {
   const monday = parseDateString(mondayStr);
   const days: string[] = [];
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 7; i++) {
     const current = new Date(monday);
     current.setDate(monday.getDate() + i);
     days.push(toDateString(current));
@@ -74,12 +65,12 @@ export function formatFullDate(dateStr: string): string {
   });
 }
 
-export function formatWeekLabel(mondayStr: string, fridayStr: string): string {
+export function formatWeekLabel(mondayStr: string, sundayStr: string): string {
   const mon = parseDateString(mondayStr);
-  const fri = parseDateString(fridayStr);
+  const sun = parseDateString(sundayStr);
   const monPart = mon.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
-  const friPart = fri.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
-  return `${monPart} – ${friPart}`;
+  const sunPart = sun.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  return `${monPart} – ${sunPart}`;
 }
 
 export function isDateLocked(targetDate: string, todayDate: string = getTodayDateString()): boolean {

@@ -57,33 +57,6 @@ h1, h2, h3, h4, h5, h6, .font-heading {
   letter-spacing: -0.03em;
 }
 
-.dot-field-bg {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
-  pointer-events: none;
-  z-index: 0;
-  background-image: radial-gradient(rgba(255, 255, 255, 0.22) 1.5px, transparent 1.5px);
-  background-size: 24px 24px;
-  background-position: center;
-  -webkit-mask-image: linear-gradient(to right, transparent 0%, black 5%, black 95%, transparent 100%),
-                      linear-gradient(to bottom, transparent 0%, black 5%, black 95%, transparent 100%);
-  -webkit-mask-composite: source-in;
-  mask-image: linear-gradient(to right, transparent 0%, black 5%, black 95%, transparent 100%),
-              linear-gradient(to bottom, transparent 0%, black 5%, black 95%, transparent 100%);
-  mask-composite: intersect;
-}
-
-.dot-field-bg::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    linear-gradient(to right, #0A0A0C 0%, transparent 5%, transparent 95%, #0A0A0C 100%),
-    linear-gradient(to bottom, #0A0A0C 0%, transparent 5%, transparent 95%, #0A0A0C 100%);
-}
 
 input[type="number"]::-webkit-outer-spin-button,
 input[type="number"]::-webkit-inner-spin-button {
