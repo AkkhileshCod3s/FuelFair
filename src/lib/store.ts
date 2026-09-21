@@ -1,12 +1,6 @@
 import { supabase, isSupabaseConfigured } from "./supabase";
 import { Member, DailyAttendance, DailyTotals } from "./types";
-import {
-  calculateDaySplit,
-  DEFAULT_DISTANCE_KM,
-  DEFAULT_MILEAGE_KMPL,
-  DEFAULT_PETROL_PRICE,
-  DEFAULT_FUEL_COST,
-} from "./calculations";
+import { calculateDaySplit, DEFAULT_FUEL_COST } from "./calculations";
 
 const INITIAL_MEMBERS: Member[] = [];
 
@@ -119,29 +113,15 @@ export function getSavedFuelParams(): {
   mileage_kmpl: number;
   petrol_price: number;
 } {
-  if (typeof window === "undefined") {
-    return {
-      distance_km: DEFAULT_DISTANCE_KM,
-      mileage_kmpl: DEFAULT_MILEAGE_KMPL,
-      petrol_price: DEFAULT_PETROL_PRICE,
-    };
-  }
+  // Defaults are zero: an unentered value must never masquerade as 40/16/100.
+  const ZEROS = { distance_km: 0, mileage_kmpl: 0, petrol_price: 0 };
+  if (typeof window === "undefined") return ZEROS;
   const raw = localStorage.getItem(LOCAL_STORAGE_FUEL_PARAMS_KEY);
-  if (!raw) {
-    return {
-      distance_km: DEFAULT_DISTANCE_KM,
-      mileage_kmpl: DEFAULT_MILEAGE_KMPL,
-      petrol_price: DEFAULT_PETROL_PRICE,
-    };
-  }
+  if (!raw) return ZEROS;
   try {
     return JSON.parse(raw);
   } catch {
-    return {
-      distance_km: DEFAULT_DISTANCE_KM,
-      mileage_kmpl: DEFAULT_MILEAGE_KMPL,
-      petrol_price: DEFAULT_PETROL_PRICE,
-    };
+    return ZEROS;
   }
 }
 
@@ -271,31 +251,8 @@ export async function fetchDailyTotals(dates?: string[]): Promise<Record<string,
     }
   }
 
-  const targetDates = dates && dates.length > 0 ? dates : Object.keys(map);
-  for (const d of targetDates) {
-    const fuel = getDailyFuelParams(d);
-    if (fuel) {
-      if (!map[d]) {
-        map[d] = {
-          date: d,
-          total_cost: 0,
-          present_count: 0,
-          is_holiday: false,
-          distance_km: fuel.distance_km,
-          mileage_kmpl: fuel.mileage_kmpl,
-          petrol_price: fuel.petrol_price,
-        };
-      } else {
-        map[d] = {
-          ...map[d],
-          distance_km: fuel.distance_km,
-          mileage_kmpl: fuel.mileage_kmpl,
-          petrol_price: fuel.petrol_price,
-        };
-      }
-    }
-  }
-
+  // NOTE: Shared values in Supabase are the single source of truth for all devices.
+  // Do not overlay device-local fuel params on top of them.
   return map;
 }
 
@@ -330,16 +287,24 @@ export async function saveAttendance(
       cost_share: info.cost_share,
     }));
 
-    await supabase.from("daily_attendance").upsert(rows, {
-      onConflict: "date,member_id",
-    });
+    const { error: attendanceError } = await supabase
+      .from("daily_attendance")
+      .upsert(rows, {
+        onConflict: "date,member_id",
+      });
+    if (attendanceError) console.error("Failed to sync attendance:", attendanceError.message);
 
-    await supabase.from("daily_totals").upsert({
+    // Persist fuel inputs too, so every device loads the same values.
+    const { error: totalsError } = await supabase.from("daily_totals").upsert({
       date,
       total_cost: split.total_cost,
       present_count: split.present_count,
       is_holiday: split.is_holiday,
+      distance_km: fuelParams?.distance_km ?? 0,
+      mileage_kmpl: fuelParams?.mileage_kmpl ?? 0,
+      petrol_price: fuelParams?.petrol_price ?? 0,
     });
+    if (totalsError) console.error("Failed to sync day totals:", totalsError.message);
     return;
   }
 
@@ -361,9 +326,9 @@ export async function saveAttendance(
     total_cost: split.total_cost,
     present_count: split.present_count,
     is_holiday: split.is_holiday,
-    distance_km: fuelParams?.distance_km ?? DEFAULT_DISTANCE_KM,
-    mileage_kmpl: fuelParams?.mileage_kmpl ?? DEFAULT_MILEAGE_KMPL,
-    petrol_price: fuelParams?.petrol_price ?? DEFAULT_PETROL_PRICE,
+    distance_km: fuelParams?.distance_km ?? 0,
+    mileage_kmpl: fuelParams?.mileage_kmpl ?? 0,
+    petrol_price: fuelParams?.petrol_price ?? 0,
   };
   localStorage.setItem(LOCAL_STORAGE_TOTALS_KEY, JSON.stringify(totals));
   broadcastLocalUpdate();

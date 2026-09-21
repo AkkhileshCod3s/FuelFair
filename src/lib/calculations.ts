@@ -44,7 +44,8 @@ export function calculateDaySplit(
     };
   }
 
-  const normalizedCost = fuelCost > 0 ? fuelCost : DEFAULT_FUEL_COST;
+  // Respect what the user actually entered: zero cost stays zero (no silent default).
+  const normalizedCost = Number(fuelCost.toFixed(2));
   const costPerPerson = Number((normalizedCost / presentCount).toFixed(2));
   const attendanceMap: Record<string, { is_present: boolean; cost_share: number }> = {};
 
@@ -93,11 +94,16 @@ export function aggregateWeekAttendance(
 
   const activeMembers = members.filter((m) => m.is_active);
 
-  const attendanceLookup: Record<string, number> = {};
+  // Merge attendance by member name so re-added members (old + new IDs)
+  // keep their full history under a single row.
+  const idToName = new Map(members.map((m) => [m.id, m.name.trim().toLowerCase()]));
+  const nameTotals: Record<string, number> = {};
   for (const att of attendances) {
     if (days.includes(att.date) && att.is_present) {
+      const nameKey = idToName.get(att.member_id);
+      if (!nameKey) continue;
       const share = Number(att.cost_share) || 0;
-      attendanceLookup[att.member_id] = (attendanceLookup[att.member_id] || 0) + share;
+      nameTotals[nameKey] = (nameTotals[nameKey] || 0) + share;
     }
   }
 
@@ -109,17 +115,22 @@ export function aggregateWeekAttendance(
     }
   }
 
-  const aggregatedMembers: AggregatedMemberShare[] = activeMembers.map((member) => {
-    const totalOwed = Number((attendanceLookup[member.id] || 0).toFixed(2));
+  const aggregatedMembers: AggregatedMemberShare[] = [];
+  const seenNames = new Set<string>();
+  for (const member of activeMembers) {
+    const nameKey = member.name.trim().toLowerCase();
+    if (seenNames.has(nameKey)) continue; // duplicate record for the same person
+    seenNames.add(nameKey);
+    const totalOwed = Number((nameTotals[nameKey] || 0).toFixed(2));
     const reimbursementToOwner = member.is_car_owner ? 0 : totalOwed;
-    return {
+    aggregatedMembers.push({
       memberId: member.id,
       memberName: member.name,
       isCarOwner: member.is_car_owner,
       totalOwed,
       reimbursementToOwner,
-    };
-  });
+    });
+  }
 
   const sumOwed = aggregatedMembers.reduce((sum, m) => sum + m.totalOwed, 0);
   if (grandTotal === 0 && sumOwed > 0) {

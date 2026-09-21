@@ -20,17 +20,22 @@ CREATE TABLE IF NOT EXISTS daily_attendance (
 
 CREATE TABLE IF NOT EXISTS daily_totals (
     date DATE PRIMARY KEY,
-    total_cost NUMERIC NOT NULL DEFAULT 250,
+    total_cost NUMERIC NOT NULL DEFAULT 0,
     present_count INTEGER NOT NULL DEFAULT 0,
     is_holiday BOOLEAN NOT NULL DEFAULT false,
-    distance_km NUMERIC DEFAULT 40,
-    mileage_kmpl NUMERIC DEFAULT 16,
-    petrol_price NUMERIC DEFAULT 100
+    distance_km NUMERIC DEFAULT 0,
+    mileage_kmpl NUMERIC DEFAULT 0,
+    petrol_price NUMERIC DEFAULT 0
 );
 
-ALTER TABLE daily_totals ADD COLUMN IF NOT EXISTS distance_km NUMERIC DEFAULT 40;
-ALTER TABLE daily_totals ADD COLUMN IF NOT EXISTS mileage_kmpl NUMERIC DEFAULT 16;
-ALTER TABLE daily_totals ADD COLUMN IF NOT EXISTS petrol_price NUMERIC DEFAULT 100;
+ALTER TABLE daily_totals ALTER COLUMN distance_km SET DEFAULT 0;
+ALTER TABLE daily_totals ALTER COLUMN mileage_kmpl SET DEFAULT 0;
+ALTER TABLE daily_totals ALTER COLUMN petrol_price SET DEFAULT 0;
+
+-- One-time cleanup: older app versions stamped schema defaults (40/16/100) into
+-- every synced row. Reset those to 0 so devices show truly empty/zero inputs.
+UPDATE daily_totals SET distance_km = 0, mileage_kmpl = 0, petrol_price = 0
+WHERE (distance_km, mileage_kmpl, petrol_price) = (40, 16, 100);
 
 ALTER TABLE members ENABLE ROW LEVEL SECURITY;
 ALTER TABLE daily_attendance ENABLE ROW LEVEL SECURITY;

@@ -22,6 +22,8 @@ import {
   getWeekDays,
   getMondayOfWeek,
   formatDayName,
+  parseDateString,
+  toDateString,
 } from "../lib/dateUtils";
 import {
   calculateFuelExpense,
@@ -89,19 +91,17 @@ export default function HomePage() {
       }
       setAttendance(attendanceMap);
 
-      const fuel = getDailyFuelParams(dateToLoad) || totalsMap[dateToLoad];
-      const dVal = fuel?.distance_km ?? 0;
-      const mVal = fuel?.mileage_kmpl ?? 0;
-      const pVal = fuel?.petrol_price ?? 0;
-      if (dVal > 0 || mVal > 0 || pVal > 0) {
-        setDistanceStr(dVal > 0 ? String(dVal) : "");
-        setMileageStr(mVal > 0 ? String(mVal) : "");
-        setPriceStr(pVal > 0 ? String(pVal) : "");
-      } else {
-        setDistanceStr("");
-        setMileageStr("");
-        setPriceStr("");
-      }
+      // Fuel inputs: the shared DB record (visible to every device) wins.
+      // A device-local cache is only a fallback for rows not yet synced.
+      // Unentered values are 0 and render as empty inputs (placeholder "0").
+      const localFuel = getDailyFuelParams(dateToLoad);
+      const dbTotal = totalsMap[dateToLoad];
+      const dVal = Number(dbTotal?.distance_km ?? localFuel?.distance_km ?? 0);
+      const mVal = Number(dbTotal?.mileage_kmpl ?? localFuel?.mileage_kmpl ?? 0);
+      const pVal = Number(dbTotal?.petrol_price ?? localFuel?.petrol_price ?? 0);
+      setDistanceStr(dVal > 0 ? String(dVal) : "");
+      setMileageStr(mVal > 0 ? String(mVal) : "");
+      setPriceStr(pVal > 0 ? String(pVal) : "");
     } catch {
     } finally {
       setLoading(false);
@@ -282,16 +282,51 @@ export default function HomePage() {
   const monday = getMondayOfWeek(selectedDate);
   const weekDays = getWeekDays(monday);
 
+  // Persist any debounced fuel-input edit right away, e.g. before switching
+  // days/weeks or when the tab is closed, so no entry is ever lost.
+  const flushPendingSave = async () => {
+    if (!saveTimeoutRef.current) return;
+    clearTimeout(saveTimeoutRef.current);
+    saveTimeoutRef.current = null;
+    try {
+      await saveAttendance(selectedDate, activeMembers, attendance, {
+        distance_km: distanceNum,
+        mileage_kmpl: mileageNum,
+        petrol_price: priceNum,
+        total_cost: isHoliday ? 0 : totalCalculatedFuelCost,
+      });
+    } catch {}
+  };
+
+  const flushRef = useRef(flushPendingSave);
+  useEffect(() => {
+    flushRef.current = flushPendingSave;
+  });
+
+  useEffect(() => {
+    const onPageHide = () => {
+      void flushRef.current();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") void flushRef.current();
+    };
+    window.addEventListener("pagehide", onPageHide);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("pagehide", onPageHide);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, []);
+
   const changeWeek = (offsetWeeks: number) => {
-    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
-    const currentMon = new Date(monday);
+    void flushPendingSave();
+    const currentMon = parseDateString(monday);
     currentMon.setDate(currentMon.getDate() + offsetWeeks * 7);
-    const newMonStr = currentMon.toISOString().split("T")[0];
-    setSelectedDate(newMonStr);
+    setSelectedDate(toDateString(currentMon));
   };
 
   const handleSelectDate = (dateStr: string) => {
-    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+    void flushPendingSave();
     setSelectedDate(dateStr);
   };
 

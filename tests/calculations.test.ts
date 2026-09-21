@@ -91,6 +91,19 @@ test("Only one member present: absorbs full ₹250 alone", () => {
   assert.equal(split.attendanceMap["3"].cost_share, 0);
 });
 
+test("Zero entered fuel cost stays zero (no silent 250 default)", () => {
+  const attendance = { "1": true, "2": true, "3": true };
+  const split = calculateDaySplit("2026-09-15", members, attendance, 0);
+
+  assert.equal(split.is_holiday, false);
+  assert.equal(split.present_count, 3);
+  assert.equal(split.total_cost, 0);
+  assert.equal(split.cost_per_person, 0);
+  assert.equal(split.attendanceMap["1"].cost_share, 0);
+  assert.equal(split.attendanceMap["2"].cost_share, 0);
+  assert.equal(split.attendanceMap["3"].cost_share, 0);
+});
+
 test("Zero members present: Holiday / No Travel, cost = 0", () => {
   const attendance = { "1": false, "2": false, "3": false };
   const split = calculateDaySplit("2026-09-15", members, attendance, 250);
